@@ -45,6 +45,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.feature.ruler.R
 import com.openarruler.feature.ruler.RulerUiState
@@ -64,12 +66,20 @@ fun RulerScreen(
         viewModel.onCameraPermissionResult(isGranted)
     }
 
-    LaunchedEffect(Unit) {
-        val currentPermission = ContextCompat.checkSelfPermission(
+    fun checkAndSyncPermission() {
+        val isGranted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.CAMERA,
         ) == PackageManager.PERMISSION_GRANTED
-        viewModel.onCameraPermissionResult(currentPermission)
+        viewModel.onCameraPermissionResult(isGranted)
+    }
+
+    LaunchedEffect(Unit) {
+        checkAndSyncPermission()
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        checkAndSyncPermission()
     }
 
     Surface(
@@ -144,8 +154,8 @@ fun RulerMeasurementContent(
             modifier = Modifier.align(Alignment.Center),
         )
 
-        // Top Status Banner
-        TrackingStatusBanner(
+        // Top Tracking State Banner
+        TrackingStateBanner(
             trackingState = uiState.trackingState,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -162,12 +172,16 @@ fun RulerMeasurementContent(
     }
 }
 
+/**
+ * Banner displaying the current spatial tracking state.
+ * Aligned with GLOSSARY.md Tracking State terminology.
+ */
 @Composable
-fun TrackingStatusBanner(
+fun TrackingStateBanner(
     trackingState: TrackingState,
     modifier: Modifier = Modifier,
 ) {
-    val (statusText, backgroundColor) = when (trackingState) {
+    val (stateText, backgroundColor) = when (trackingState) {
         TrackingState.READY -> Pair(
             stringResource(R.string.tracking_ready),
             Color(0xCC1B5E20),
@@ -183,12 +197,12 @@ fun TrackingStatusBanner(
     }
 
     Card(
-        modifier = modifier.testTag("tracking_status_banner"),
+        modifier = modifier.testTag("tracking_state_banner"),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = backgroundColor),
     ) {
         Text(
-            text = statusText,
+            text = stateText,
             color = Color.White,
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

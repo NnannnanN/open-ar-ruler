@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="camera_permission_required_title">Camera Permission Required</string>
-    <string name="camera_permission_required_message">Camera access is required to detect planes and measure distances in augmented reality.</string>
+    <string name="camera_permission_required_message">Camera access is required to recognize detected planes and measure distances in augmented reality.</string>
     <string name="grant_camera_permission">Grant Permission</string>
-    <string name="tracking_searching">Move device slowly to detect planes…</string>
-    <string name="tracking_ready">Plane detected. Ready to place anchor.</string>
-    <string name="tracking_lost">Tracking lost. Point device at the scanned surface.</string>
+    <string name="tracking_searching">Move device slowly to recognize a detected plane…</string>
+    <string name="tracking_ready">Detected plane found. Ready to place anchor.</string>
+    <string name="tracking_lost">Tracking lost. Point device at the scanned detected plane.</string>
     <string name="action_place_anchor">Place Anchor</string>
     <string name="action_undo">Undo</string>
     <string name="action_reset">Reset</string>

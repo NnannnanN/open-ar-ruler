@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import com.openarruler.core.domain.Distance
 import com.openarruler.feature.ruler.ui.CameraPermissionContent
 import com.openarruler.feature.ruler.ui.RulerMeasurementContent
 import org.junit.Rule
@@ -31,7 +32,7 @@ class RulerScreenTest {
     fun rulerMeasurementContent_displaysReticleAndControls() {
         val state = RulerUiState(
             hasCameraPermission = true,
-            previewDistanceText = "12.5 cm",
+            previewDistance = Distance.fromCentimeters(12.5f),
         )
 
         composeTestRule.setContent {
@@ -39,7 +40,7 @@ class RulerScreenTest {
         }
 
         composeTestRule.onNodeWithTag("reticle_canvas").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("tracking_status_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("tracking_state_banner").assertIsDisplayed()
         composeTestRule.onNodeWithTag("distance_card").assertIsDisplayed()
         composeTestRule.onNodeWithText("12.5 cm").assertIsDisplayed()
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsDisplayed()

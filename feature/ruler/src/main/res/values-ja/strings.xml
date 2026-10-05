@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="camera_permission_required_title">カメラの権限が必要です</string>
-    <string name="camera_permission_required_message">ARで平面を検出して距離を計測するにはカメラへのアクセス権限が必要です。</string>
+    <string name="camera_permission_required_message">ARで検出平面を認識して距離を計測するにはカメラへのアクセス権限が必要です。</string>
     <string name="grant_camera_permission">権限を許可する</string>
     <string name="tracking_searching">端末をゆっくり動かして検出平面を探してください…</string>
     <string name="tracking_ready">検出平面を捕捉しました。アンカーを配置できます。</string>
-    <string name="tracking_lost">トラッキング喪失。スキャン済みの平面にカメラを向けてください。</string>
+    <string name="tracking_lost">トラッキング喪失。スキャン済みの検出平面にカメラを向けてください。</string>
     <string name="action_place_anchor">アンカーを配置</string>
     <string name="action_undo">取り消し</string>
     <string name="action_reset">全リセット</string>

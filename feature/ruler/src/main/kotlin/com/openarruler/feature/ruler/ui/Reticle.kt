@@ -49,38 +49,24 @@ fun Reticle(
                 center = center,
             )
 
-            // Crosshair lines
+            // Crosshair lines in four directions
             val lineLength = 8.dp.toPx()
             val ringGap = radius + 4.dp.toPx()
+            val directions = listOf(
+                Offset(0f, -1f), // Top
+                Offset(0f, 1f), // Bottom
+                Offset(-1f, 0f), // Left
+                Offset(1f, 0f), // Right
+            )
 
-            // Top line
-            drawLine(
-                color = indicatorColor,
-                start = Offset(center.x, center.y - ringGap),
-                end = Offset(center.x, center.y - ringGap - lineLength),
-                strokeWidth = 2.dp.toPx(),
-            )
-            // Bottom line
-            drawLine(
-                color = indicatorColor,
-                start = Offset(center.x, center.y + ringGap),
-                end = Offset(center.x, center.y + ringGap + lineLength),
-                strokeWidth = 2.dp.toPx(),
-            )
-            // Left line
-            drawLine(
-                color = indicatorColor,
-                start = Offset(center.x - ringGap, center.y),
-                end = Offset(center.x - ringGap - lineLength, center.y),
-                strokeWidth = 2.dp.toPx(),
-            )
-            // Right line
-            drawLine(
-                color = indicatorColor,
-                start = Offset(center.x + ringGap, center.y),
-                end = Offset(center.x + ringGap + lineLength, center.y),
-                strokeWidth = 2.dp.toPx(),
-            )
+            for (dir in directions) {
+                drawLine(
+                    color = indicatorColor,
+                    start = Offset(center.x + dir.x * ringGap, center.y + dir.y * ringGap),
+                    end = Offset(center.x + dir.x * (ringGap + lineLength), center.y + dir.y * (ringGap + lineLength)),
+                    strokeWidth = 2.dp.toPx(),
+                )
+            }
         }
     }
 }
