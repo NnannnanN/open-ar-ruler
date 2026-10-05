@@ -1,0 +1,14 @@
+{
+  "name": "Open AR Ruler",
+  "image": "mcr.microsoft.com/devcontainers/universal:2",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": {
+      "version": "21"
+    }
+  },
+  "remoteEnv": {
+    "ANDROID_HOME": "/home/codespace/android-sdk",
+    "PATH": "${containerEnv:PATH}:/home/codespace/android-sdk/cmdline-tools/latest/bin:/home/codespace/android-sdk/platform-tools"
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh"
+}
