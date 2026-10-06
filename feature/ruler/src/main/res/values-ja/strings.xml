@@ -9,6 +9,6 @@
     <string name="action_place_anchor">アンカーを配置</string>
     <string name="action_undo">取り消し</string>
     <string name="action_reset">全リセット</string>
-    <string name="guidance_aim_at_plane">レティクルを検出平面に向けるか、周囲の平面をスキャンしてください</string>
+    <string name="guidance_aim_at_plane">レティクルを検出平面に向けるか、周囲の検出平面をスキャンしてください</string>
     <string name="preview_distance_placeholder">0.0 cm</string>
 </resources>

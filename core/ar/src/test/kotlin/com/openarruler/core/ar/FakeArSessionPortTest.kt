@@ -62,29 +62,38 @@ class FakeArSessionPortTest {
     }
 
     @Test
-    fun hitTest_whenHandlerConfigured_returnsResultAndUpdatesCurrentHit() = runTest {
+    fun hitTest_whenTrackingReadyAndPlaneTracked_returnsHit() = runTest {
         val fakePort = FakeArSessionPort()
         val hit = HitResult(hitPosition = Vector3D(1.0f, 2.0f, -0.5f), isPlaneTracked = true)
-        fakePort.setHitTestHandler { x, y ->
-            if (x == 100f && y == 200f) hit else null
-        }
+        fakePort.emitTrackingState(TrackingState.READY)
+        fakePort.emitHitResult(hit)
 
         val result = fakePort.hitTest(100f, 200f)
         assertEquals(hit, result)
         assertEquals(hit, fakePort.currentHitResult.value)
+    }
 
-        val missResult = fakePort.hitTest(0f, 0f)
-        assertNull(missResult)
+    @Test
+    fun hitTest_whenNotTrackingReady_returnsNullPerAdr0003() = runTest {
+        val fakePort = FakeArSessionPort()
+        val hit = HitResult(hitPosition = Vector3D(1.0f, 2.0f, -0.5f), isPlaneTracked = true)
+        fakePort.emitTrackingState(TrackingState.SEARCHING)
+        fakePort.emitHitResult(hit)
+
+        val result = fakePort.hitTest(100f, 200f)
+        assertNull(result)
         assertNull(fakePort.currentHitResult.value)
     }
 
     @Test
-    fun hitTest_withoutHandler_usesCurrentHitResult() = runTest {
+    fun hitTest_whenPlaneNotTracked_returnsNullPerAdr0003() = runTest {
         val fakePort = FakeArSessionPort()
-        val hit = HitResult(hitPosition = Vector3D(0f, 0f, -1.0f), isPlaneTracked = true)
+        val hit = HitResult(hitPosition = Vector3D(1.0f, 2.0f, -0.5f), isPlaneTracked = false)
+        fakePort.emitTrackingState(TrackingState.READY)
         fakePort.emitHitResult(hit)
 
-        val result = fakePort.hitTest(50f, 50f)
-        assertEquals(hit, result)
+        val result = fakePort.hitTest(100f, 200f)
+        assertNull(result)
+        assertNull(fakePort.currentHitResult.value)
     }
 }

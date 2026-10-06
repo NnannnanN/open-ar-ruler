@@ -62,9 +62,7 @@ class RulerViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(TrackingState.READY, state.trackingState)
         assertTrue(state.hasValidHit)
-        assertTrue(state.isReticleLocked)
         assertFalse(state.showScanGuidance)
-        assertEquals(R.string.tracking_ready, state.guidanceMessageResId)
     }
 
     @Test
@@ -76,9 +74,7 @@ class RulerViewModelTest {
 
         val state = viewModel.uiState.value
         assertFalse(state.hasValidHit)
-        assertFalse(state.isReticleLocked)
         assertTrue(state.showScanGuidance)
-        assertEquals(R.string.tracking_searching, state.guidanceMessageResId)
     }
 
     @Test
@@ -90,9 +86,7 @@ class RulerViewModelTest {
 
         val state = viewModel.uiState.value
         assertFalse(state.hasValidHit)
-        assertFalse(state.isReticleLocked)
         assertTrue(state.showScanGuidance)
-        assertEquals(R.string.guidance_aim_at_plane, state.guidanceMessageResId)
     }
 
     @Test
@@ -104,7 +98,6 @@ class RulerViewModelTest {
 
         val state = viewModel.uiState.value
         assertFalse(state.hasValidHit)
-        assertFalse(state.isReticleLocked)
         assertTrue(state.showScanGuidance)
     }
 }

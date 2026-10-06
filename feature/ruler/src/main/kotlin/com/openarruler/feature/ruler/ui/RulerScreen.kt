@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -167,7 +166,6 @@ fun RulerMeasurementContent(
         // Plane Scan Guidance prompting user when reticle is not snapped to a plane
         if (uiState.showScanGuidance) {
             PlaneScanGuidanceCard(
-                messageResId = uiState.guidanceMessageResId,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 120.dp, start = 24.dp, end = 24.dp),
@@ -190,7 +188,6 @@ fun RulerMeasurementContent(
  */
 @Composable
 fun PlaneScanGuidanceCard(
-    @StringRes messageResId: Int,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -210,7 +207,7 @@ fun PlaneScanGuidanceCard(
                 modifier = Modifier.size(20.dp),
             )
             Text(
-                text = stringResource(messageResId),
+                text = stringResource(R.string.guidance_aim_at_plane),
                 style = MaterialTheme.typography.bodyMedium,
                 color = Color.White,
                 textAlign = TextAlign.Center,

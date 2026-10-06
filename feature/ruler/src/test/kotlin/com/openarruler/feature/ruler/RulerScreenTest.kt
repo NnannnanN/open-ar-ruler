@@ -1,13 +1,17 @@
 package com.openarruler.feature.ruler
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import com.openarruler.core.ar.FakeArSessionPort
+import com.openarruler.core.ar.HitResult
 import com.openarruler.core.domain.Distance
 import com.openarruler.core.domain.TrackingState
+import com.openarruler.core.domain.Vector3D
 import com.openarruler.feature.ruler.ui.CameraPermissionContent
 import com.openarruler.feature.ruler.ui.RulerMeasurementContent
 import org.junit.Rule
@@ -98,6 +102,47 @@ class RulerScreenTest {
         }
 
         composeTestRule.onNodeWithTag("reticle_searching").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("plane_scan_guidance").assertIsDisplayed()
+    }
+
+    @Test
+    fun fakeArSession_integration_planeHitTransitionsUpdateReticleAndButton() {
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(arSessionPort = fakeArPort)
+        viewModel.onCameraPermissionResult(granted = true)
+
+        composeTestRule.setContent {
+            val uiState = viewModel.uiState.collectAsState().value
+            RulerMeasurementContent(uiState = uiState)
+        }
+
+        // 1. Initial / Searching: Not hit
+        fakeArPort.emitTrackingState(TrackingState.SEARCHING)
+        fakeArPort.emitHitResult(null)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("reticle_searching").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reticle_snapped").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("plane_scan_guidance").assertIsDisplayed()
+
+        // 2. Hit detected on plane
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f), isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("reticle_snapped").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reticle_searching").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
+        composeTestRule.onNodeWithTag("plane_scan_guidance").assertDoesNotExist()
+
+        // 3. Hit lost (air / off plane)
+        fakeArPort.emitHitResult(null)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("reticle_searching").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reticle_snapped").assertDoesNotExist()
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
         composeTestRule.onNodeWithTag("plane_scan_guidance").assertIsDisplayed()
     }

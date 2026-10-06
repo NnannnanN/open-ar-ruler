@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Fake implementation of ArSessionPort for Linux test execution without ARCore hardware.
- * Aligned with ADR-0001.
+ * Aligned with ADR-0001 and ADR-0003.
  */
 class FakeArSessionPort : ArSessionPort {
 
@@ -24,18 +24,14 @@ class FakeArSessionPort : ArSessionPort {
     var isDestroyed: Boolean = false
         private set
 
-    private var hitTestHandler: ((Float, Float) -> HitResult?)? = null
-
-    fun setHitTestHandler(handler: ((Float, Float) -> HitResult?)?) {
-        hitTestHandler = handler
-    }
-
     override fun hitTest(x: Float, y: Float): HitResult? {
-        val result = if (hitTestHandler != null) {
-            hitTestHandler?.invoke(x, y)
-        } else {
-            _currentHitResult.value
-        }
+        val current = _currentHitResult.value ?: return null
+        val isValid = PlaneHitFilter.isValidPlaneHit(
+            isTrackablePlane = current.isPlaneTracked,
+            isPoseInPolygon = true,
+            isTracking = _trackingState.value == TrackingState.READY,
+        )
+        val result = if (isValid) current else null
         _currentHitResult.value = result
         return result
     }

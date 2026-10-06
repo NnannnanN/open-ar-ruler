@@ -11,7 +11,41 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+private data class ReticleStyle(
+    val tag: String,
+    val color: Color,
+    val radiusDivisor: Float,
+    val strokeWidth: Dp,
+    val centerDotRadius: Dp,
+    val isCenterDotFilled: Boolean,
+    val crosshairLength: Dp,
+    val ringGapExtra: Dp,
+)
+
+private val SnappedReticleStyle = ReticleStyle(
+    tag = "reticle_snapped",
+    color = Color(0xFF00E676),
+    radiusDivisor = 3.5f,
+    strokeWidth = 3.dp,
+    centerDotRadius = 4.dp,
+    isCenterDotFilled = true,
+    crosshairLength = 10.dp,
+    ringGapExtra = 3.dp,
+)
+
+private val SearchingReticleStyle = ReticleStyle(
+    tag = "reticle_searching",
+    color = Color.White.copy(alpha = 0.7f),
+    radiusDivisor = 3.0f,
+    strokeWidth = 1.5.dp,
+    centerDotRadius = 2.dp,
+    isCenterDotFilled = false,
+    crosshairLength = 6.dp,
+    ringGapExtra = 5.dp,
+)
 
 /**
  * Crosshair reticle fixed at the center of the camera screen.
@@ -22,48 +56,45 @@ fun Reticle(
     hasValidHit: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val indicatorColor = if (hasValidHit) Color(0xFF00E676) else Color.White.copy(alpha = 0.7f)
-    val reticleTag = if (hasValidHit) "reticle_snapped" else "reticle_searching"
+    val style = if (hasValidHit) SnappedReticleStyle else SearchingReticleStyle
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag(reticleTag),
+            .testTag(style.tag),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(48.dp).testTag("reticle_canvas")) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = if (hasValidHit) size.width / 3.5f else size.width / 3f
+            val radius = size.width / style.radiusDivisor
 
             // Outer circle
             drawCircle(
-                color = indicatorColor,
+                color = style.color,
                 radius = radius,
                 center = center,
-                style = Stroke(width = if (hasValidHit) 3.dp.toPx() else 1.5.dp.toPx()),
+                style = Stroke(width = style.strokeWidth.toPx()),
             )
 
             // Center indicator
-            if (hasValidHit) {
-                // Solid dot when snapped
+            if (style.isCenterDotFilled) {
                 drawCircle(
-                    color = indicatorColor,
-                    radius = 4.dp.toPx(),
+                    color = style.color,
+                    radius = style.centerDotRadius.toPx(),
                     center = center,
                 )
             } else {
-                // Hollow ring when searching
                 drawCircle(
-                    color = indicatorColor,
-                    radius = 2.dp.toPx(),
+                    color = style.color,
+                    radius = style.centerDotRadius.toPx(),
                     center = center,
                     style = Stroke(width = 1.dp.toPx()),
                 )
             }
 
             // Crosshair lines in four directions
-            val lineLength = if (hasValidHit) 10.dp.toPx() else 6.dp.toPx()
-            val ringGap = radius + (if (hasValidHit) 3.dp.toPx() else 5.dp.toPx())
+            val ringGap = radius + style.ringGapExtra.toPx()
+            val lineLength = style.crosshairLength.toPx()
             val directions = listOf(
                 Offset(0f, -1f), // Top
                 Offset(0f, 1f), // Bottom
@@ -73,10 +104,10 @@ fun Reticle(
 
             for (dir in directions) {
                 drawLine(
-                    color = indicatorColor,
+                    color = style.color,
                     start = Offset(center.x + dir.x * ringGap, center.y + dir.y * ringGap),
                     end = Offset(center.x + dir.x * (ringGap + lineLength), center.y + dir.y * (ringGap + lineLength)),
-                    strokeWidth = if (hasValidHit) 3.dp.toPx() else 1.5.dp.toPx(),
+                    strokeWidth = style.strokeWidth.toPx(),
                 )
             }
         }
