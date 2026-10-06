@@ -1,10 +1,13 @@
 package com.openarruler.feature.ruler
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import com.openarruler.core.domain.Distance
+import com.openarruler.core.domain.TrackingState
 import com.openarruler.feature.ruler.ui.CameraPermissionContent
 import com.openarruler.feature.ruler.ui.RulerMeasurementContent
 import org.junit.Rule
@@ -44,5 +47,58 @@ class RulerScreenTest {
         composeTestRule.onNodeWithTag("distance_card").assertIsDisplayed()
         composeTestRule.onNodeWithText("12.5 cm").assertIsDisplayed()
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsDisplayed()
+    }
+
+    @Test
+    fun whenPlaneNotDetected_reticleIsSearchingAndPlaceButtonIsDisabledAndScanGuidanceDisplayed() {
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            trackingState = TrackingState.SEARCHING,
+            hasValidHit = false,
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(uiState = state)
+        }
+
+        composeTestRule.onNodeWithTag("reticle_searching").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reticle_snapped").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("plane_scan_guidance").assertIsDisplayed()
+    }
+
+    @Test
+    fun whenPlaneDetectedAndSnapped_reticleIsSnappedAndPlaceButtonIsEnabledAndScanGuidanceHidden() {
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            trackingState = TrackingState.READY,
+            hasValidHit = true,
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(uiState = state)
+        }
+
+        composeTestRule.onNodeWithTag("reticle_snapped").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("reticle_searching").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
+        composeTestRule.onNodeWithTag("plane_scan_guidance").assertDoesNotExist()
+    }
+
+    @Test
+    fun whenPlaneDetectedSomewhere_butReticleNotSnapped_promptsAimAtPlaneGuidance() {
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            trackingState = TrackingState.READY,
+            hasValidHit = false,
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(uiState = state)
+        }
+
+        composeTestRule.onNodeWithTag("reticle_searching").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("plane_scan_guidance").assertIsDisplayed()
     }
 }

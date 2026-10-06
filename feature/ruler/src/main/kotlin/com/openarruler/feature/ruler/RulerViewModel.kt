@@ -3,6 +3,7 @@ package com.openarruler.feature.ruler
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.openarruler.core.ar.ArSessionPort
+import com.openarruler.core.domain.TrackingState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,7 +28,10 @@ class RulerViewModel(
         RulerUiState(
             hasCameraPermission = hasPermission,
             trackingState = trackingState,
-            hasValidHit = hitResult != null && hitResult.isPlaneTracked,
+            hasValidHit = hasPermission &&
+                trackingState == TrackingState.READY &&
+                hitResult != null &&
+                hitResult.isPlaneTracked,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -35,7 +39,7 @@ class RulerViewModel(
         initialValue = RulerUiState(
             hasCameraPermission = false,
             trackingState = arSessionPort.trackingState.value,
-            hasValidHit = arSessionPort.currentHitResult.value?.isPlaneTracked == true,
+            hasValidHit = false,
         ),
     )
 

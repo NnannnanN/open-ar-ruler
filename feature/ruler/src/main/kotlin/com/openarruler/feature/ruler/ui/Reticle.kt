@@ -22,36 +22,48 @@ fun Reticle(
     hasValidHit: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val indicatorColor = if (hasValidHit) Color(0xFF00E676) else Color.White
+    val indicatorColor = if (hasValidHit) Color(0xFF00E676) else Color.White.copy(alpha = 0.7f)
+    val reticleTag = if (hasValidHit) "reticle_snapped" else "reticle_searching"
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag("reticle_container"),
+            .testTag(reticleTag),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(48.dp).testTag("reticle_canvas")) {
             val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = size.width / 3f
+            val radius = if (hasValidHit) size.width / 3.5f else size.width / 3f
 
             // Outer circle
             drawCircle(
                 color = indicatorColor,
                 radius = radius,
                 center = center,
-                style = Stroke(width = 2.dp.toPx()),
+                style = Stroke(width = if (hasValidHit) 3.dp.toPx() else 1.5.dp.toPx()),
             )
 
-            // Inner dot
-            drawCircle(
-                color = indicatorColor,
-                radius = 3.dp.toPx(),
-                center = center,
-            )
+            // Center indicator
+            if (hasValidHit) {
+                // Solid dot when snapped
+                drawCircle(
+                    color = indicatorColor,
+                    radius = 4.dp.toPx(),
+                    center = center,
+                )
+            } else {
+                // Hollow ring when searching
+                drawCircle(
+                    color = indicatorColor,
+                    radius = 2.dp.toPx(),
+                    center = center,
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
 
             // Crosshair lines in four directions
-            val lineLength = 8.dp.toPx()
-            val ringGap = radius + 4.dp.toPx()
+            val lineLength = if (hasValidHit) 10.dp.toPx() else 6.dp.toPx()
+            val ringGap = radius + (if (hasValidHit) 3.dp.toPx() else 5.dp.toPx())
             val directions = listOf(
                 Offset(0f, -1f), // Top
                 Offset(0f, 1f), // Bottom
@@ -64,7 +76,7 @@ fun Reticle(
                     color = indicatorColor,
                     start = Offset(center.x + dir.x * ringGap, center.y + dir.y * ringGap),
                     end = Offset(center.x + dir.x * (ringGap + lineLength), center.y + dir.y * (ringGap + lineLength)),
-                    strokeWidth = 2.dp.toPx(),
+                    strokeWidth = if (hasValidHit) 3.dp.toPx() else 1.5.dp.toPx(),
                 )
             }
         }

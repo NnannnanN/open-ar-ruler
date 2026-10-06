@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -162,6 +164,16 @@ fun RulerMeasurementContent(
                 .padding(top = 48.dp, start = 16.dp, end = 16.dp),
         )
 
+        // Plane Scan Guidance prompting user when reticle is not snapped to a plane
+        if (uiState.showScanGuidance) {
+            PlaneScanGuidanceCard(
+                messageResId = uiState.guidanceMessageResId,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 120.dp, start = 24.dp, end = 24.dp),
+            )
+        }
+
         // Bottom Controls
         BottomControlBar(
             uiState = uiState,
@@ -169,6 +181,41 @@ fun RulerMeasurementContent(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 32.dp, start = 16.dp, end = 16.dp),
         )
+    }
+}
+
+/**
+ * Guidance UI prompting user to scan the surrounding area or aim at a detected plane.
+ * Displayed when reticle is not snapped to a valid detected plane.
+ */
+@Composable
+fun PlaneScanGuidanceCard(
+    @StringRes messageResId: Int,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.testTag("plane_scan_guidance"),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xCC263238)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Search,
+                contentDescription = null,
+                tint = Color(0xFF81D4FA),
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = stringResource(messageResId),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 

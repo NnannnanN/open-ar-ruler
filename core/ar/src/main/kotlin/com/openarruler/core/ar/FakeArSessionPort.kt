@@ -24,6 +24,22 @@ class FakeArSessionPort : ArSessionPort {
     var isDestroyed: Boolean = false
         private set
 
+    private var hitTestHandler: ((Float, Float) -> HitResult?)? = null
+
+    fun setHitTestHandler(handler: ((Float, Float) -> HitResult?)?) {
+        hitTestHandler = handler
+    }
+
+    override fun hitTest(x: Float, y: Float): HitResult? {
+        val result = if (hitTestHandler != null) {
+            hitTestHandler?.invoke(x, y)
+        } else {
+            _currentHitResult.value
+        }
+        _currentHitResult.value = result
+        return result
+    }
+
     fun emitTrackingState(state: TrackingState) {
         _trackingState.value = state
     }

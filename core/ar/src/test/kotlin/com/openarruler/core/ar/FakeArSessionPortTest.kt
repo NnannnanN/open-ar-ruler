@@ -60,4 +60,31 @@ class FakeArSessionPortTest {
         fakePort.destroy()
         assertTrue(fakePort.isDestroyed)
     }
+
+    @Test
+    fun hitTest_whenHandlerConfigured_returnsResultAndUpdatesCurrentHit() = runTest {
+        val fakePort = FakeArSessionPort()
+        val hit = HitResult(hitPosition = Vector3D(1.0f, 2.0f, -0.5f), isPlaneTracked = true)
+        fakePort.setHitTestHandler { x, y ->
+            if (x == 100f && y == 200f) hit else null
+        }
+
+        val result = fakePort.hitTest(100f, 200f)
+        assertEquals(hit, result)
+        assertEquals(hit, fakePort.currentHitResult.value)
+
+        val missResult = fakePort.hitTest(0f, 0f)
+        assertNull(missResult)
+        assertNull(fakePort.currentHitResult.value)
+    }
+
+    @Test
+    fun hitTest_withoutHandler_usesCurrentHitResult() = runTest {
+        val fakePort = FakeArSessionPort()
+        val hit = HitResult(hitPosition = Vector3D(0f, 0f, -1.0f), isPlaneTracked = true)
+        fakePort.emitHitResult(hit)
+
+        val result = fakePort.hitTest(50f, 50f)
+        assertEquals(hit, result)
+    }
 }

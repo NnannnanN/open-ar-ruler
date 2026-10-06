@@ -62,5 +62,49 @@ class RulerViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(TrackingState.READY, state.trackingState)
         assertTrue(state.hasValidHit)
+        assertTrue(state.isReticleLocked)
+        assertFalse(state.showScanGuidance)
+        assertEquals(R.string.tracking_ready, state.guidanceMessageResId)
+    }
+
+    @Test
+    fun whenTrackingStateNotReady_hasValidHitIsFalseEvenWithHitResult() = runTest {
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.SEARCHING)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.hasValidHit)
+        assertFalse(state.isReticleLocked)
+        assertTrue(state.showScanGuidance)
+        assertEquals(R.string.tracking_searching, state.guidanceMessageResId)
+    }
+
+    @Test
+    fun whenTrackingStateReady_butHitResultNull_promptsAimAtPlaneGuidance() = runTest {
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(null)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.hasValidHit)
+        assertFalse(state.isReticleLocked)
+        assertTrue(state.showScanGuidance)
+        assertEquals(R.string.guidance_aim_at_plane, state.guidanceMessageResId)
+    }
+
+    @Test
+    fun whenHitResultIsNotPlaneTracked_hasValidHitIsFalse() = runTest {
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f), isPlaneTracked = false))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertFalse(state.hasValidHit)
+        assertFalse(state.isReticleLocked)
+        assertTrue(state.showScanGuidance)
     }
 }

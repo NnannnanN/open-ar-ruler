@@ -11,6 +11,7 @@ interface ArSessionPort {
     val trackingState: StateFlow<TrackingState>
     val currentHitResult: StateFlow<HitResult?>
 
+    fun hitTest(x: Float, y: Float): HitResult?
     fun resume()
     fun pause()
     fun destroy()

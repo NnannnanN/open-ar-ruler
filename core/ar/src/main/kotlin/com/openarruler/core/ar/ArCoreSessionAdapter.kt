@@ -20,6 +20,8 @@ class ArCoreSessionAdapter(
     private val _currentHitResult = MutableStateFlow<HitResult?>(null)
     override val currentHitResult: StateFlow<HitResult?> = _currentHitResult.asStateFlow()
 
+    override fun hitTest(x: Float, y: Float): HitResult? = _currentHitResult.value
+
     override fun resume() {
         // ARCore Session lifecycle management (Ticket 2)
     }
