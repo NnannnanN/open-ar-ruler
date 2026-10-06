@@ -96,4 +96,34 @@ class FakeArSessionPortTest {
         assertNull(result)
         assertNull(fakePort.currentHitResult.value)
     }
+
+    @Test
+    fun projectToScreen_defaultsToScreenCenterWhenMatchingHitResult() {
+        val fakePort = FakeArSessionPort()
+        val hit = HitResult(hitPosition = Vector3D(1.0f, 2.0f, -0.5f), isPlaneTracked = true)
+        fakePort.emitHitResult(hit)
+
+        val projected = fakePort.projectToScreen(
+            position = Vector3D(1.0f, 2.0f, -0.5f),
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+        )
+
+        assertEquals(ScreenPosition(540f, 960f), projected)
+    }
+
+    @Test
+    fun projectToScreen_usesConfiguredProjectionMapping() {
+        val fakePort = FakeArSessionPort()
+        val pos = Vector3D(0.5f, 0.5f, -1.0f)
+        fakePort.setScreenProjection(pos, ScreenPosition(200f, 300f))
+
+        val projected = fakePort.projectToScreen(
+            position = pos,
+            viewportWidth = 1080,
+            viewportHeight = 1920,
+        )
+
+        assertEquals(ScreenPosition(200f, 300f), projected)
+    }
 }

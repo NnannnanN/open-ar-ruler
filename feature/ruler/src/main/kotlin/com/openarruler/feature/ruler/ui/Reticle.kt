@@ -1,10 +1,16 @@
 package com.openarruler.feature.ruler.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -13,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 private data class ReticleStyle(
     val tag: String,
@@ -54,9 +61,32 @@ private val SearchingReticleStyle = ReticleStyle(
 @Composable
 fun Reticle(
     hasValidHit: Boolean,
+    anchorPlacementCount: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val style = if (hasValidHit) SnappedReticleStyle else SearchingReticleStyle
+
+    val pulseScale = remember { Animatable(1f) }
+    val pulseAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(anchorPlacementCount) {
+        if (anchorPlacementCount > 0) {
+            pulseScale.snapTo(1f)
+            pulseAlpha.snapTo(0.9f)
+            launch {
+                pulseScale.animateTo(
+                    targetValue = 2.2f,
+                    animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+                )
+            }
+            launch {
+                pulseAlpha.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 350, easing = LinearEasing),
+                )
+            }
+        }
+    }
 
     Box(
         modifier = modifier
@@ -64,6 +94,17 @@ fun Reticle(
             .testTag(style.tag),
         contentAlignment = Alignment.Center,
     ) {
+        if (pulseAlpha.value > 0f) {
+            Canvas(modifier = Modifier.size(96.dp).testTag("reticle_placement_animation")) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                drawCircle(
+                    color = Color(0xFF00E676).copy(alpha = pulseAlpha.value),
+                    radius = (size.width / 4f) * pulseScale.value,
+                    center = center,
+                    style = Stroke(width = 3.dp.toPx()),
+                )
+            }
+        }
         Canvas(modifier = Modifier.size(48.dp).testTag("reticle_canvas")) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.width / style.radiusDivisor

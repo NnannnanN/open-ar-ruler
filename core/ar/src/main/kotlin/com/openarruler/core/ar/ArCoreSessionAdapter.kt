@@ -2,6 +2,7 @@ package com.openarruler.core.ar
 
 import android.content.Context
 import com.openarruler.core.domain.TrackingState
+import com.openarruler.core.domain.Vector3D
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,11 @@ class ArCoreSessionAdapter(
         } else {
             null
         }
+    }
+
+    override fun projectToScreen(position: Vector3D, viewportWidth: Int, viewportHeight: Int): ScreenPosition? {
+        // Will be wired to ARCore Camera View/Projection matrix in hardware builds per ADR-0001
+        return null
     }
 
     override fun resume() {

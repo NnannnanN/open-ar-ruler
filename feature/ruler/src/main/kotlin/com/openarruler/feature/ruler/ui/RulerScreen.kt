@@ -38,7 +38,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,7 +50,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import com.openarruler.core.ar.ScreenPosition
 import com.openarruler.core.domain.TrackingState
+import com.openarruler.core.domain.Vector3D
 import com.openarruler.feature.ruler.R
 import com.openarruler.feature.ruler.RulerUiState
 import com.openarruler.feature.ruler.RulerViewModel
@@ -94,7 +98,13 @@ fun RulerScreen(
                 },
             )
         } else {
-            RulerMeasurementContent(uiState = uiState)
+            RulerMeasurementContent(
+                uiState = uiState,
+                onPlaceAnchor = viewModel::onPlaceAnchor,
+                onUndo = viewModel::onUndo,
+                onReset = viewModel::onReset,
+                projectToScreen = viewModel::projectToScreen,
+            )
         }
     }
 }
@@ -146,12 +156,30 @@ fun CameraPermissionContent(
 @Composable
 fun RulerMeasurementContent(
     uiState: RulerUiState,
+    onPlaceAnchor: () -> Unit = {},
+    onUndo: () -> Unit = {},
+    onReset: () -> Unit = {},
+    projectToScreen: (Vector3D, Int, Int) -> ScreenPosition? = { _, _, _ -> null },
     modifier: Modifier = Modifier,
 ) {
+    val hapticFeedback = LocalHapticFeedback.current
+    LaunchedEffect(uiState.anchorPlacementCount) {
+        if (uiState.anchorPlacementCount > 0) {
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize().testTag("ruler_measurement_content")) {
+        // Measurement segments, preview lines, and distance labels
+        MeasurementOverlay(
+            uiState = uiState,
+            projectToScreen = projectToScreen,
+        )
+
         // Reticle fixed at center
         Reticle(
             hasValidHit = uiState.hasValidHit,
+            anchorPlacementCount = uiState.anchorPlacementCount,
             modifier = Modifier.align(Alignment.Center),
         )
 
@@ -175,6 +203,9 @@ fun RulerMeasurementContent(
         // Bottom Controls
         BottomControlBar(
             uiState = uiState,
+            onPlaceAnchor = onPlaceAnchor,
+            onUndo = onUndo,
+            onReset = onReset,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 32.dp, start = 16.dp, end = 16.dp),
@@ -257,6 +288,9 @@ fun TrackingStateBanner(
 @Composable
 fun BottomControlBar(
     uiState: RulerUiState,
+    onPlaceAnchor: () -> Unit = {},
+    onUndo: () -> Unit = {},
+    onReset: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -287,7 +321,7 @@ fun BottomControlBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilledIconButton(
-                onClick = {},
+                onClick = onUndo,
                 enabled = uiState.canUndo,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0x88424242),
@@ -304,8 +338,8 @@ fun BottomControlBar(
 
             // Main Anchor Placement Button
             FilledIconButton(
-                onClick = {},
-                enabled = uiState.hasValidHit,
+                onClick = onPlaceAnchor,
+                enabled = uiState.canPlaceAnchor,
                 shape = CircleShape,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
@@ -319,12 +353,12 @@ fun BottomControlBar(
                     imageVector = Icons.Default.Add,
                     contentDescription = stringResource(R.string.action_place_anchor),
                     modifier = Modifier.size(32.dp),
-                    tint = if (uiState.hasValidHit) Color.Black else Color.Gray,
+                    tint = if (uiState.canPlaceAnchor) Color.Black else Color.Gray,
                 )
             }
 
             FilledIconButton(
-                onClick = {},
+                onClick = onReset,
                 enabled = uiState.canReset,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0x88424242),

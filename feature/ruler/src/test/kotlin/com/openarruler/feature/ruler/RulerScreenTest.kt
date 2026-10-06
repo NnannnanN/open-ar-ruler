@@ -1,15 +1,21 @@
 package com.openarruler.feature.ruler
 
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.openarruler.core.ar.FakeArSessionPort
 import com.openarruler.core.ar.HitResult
+import com.openarruler.core.ar.ScreenPosition
+import com.openarruler.core.domain.Anchor
 import com.openarruler.core.domain.Distance
+import com.openarruler.core.domain.RulerSegment
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
 import com.openarruler.feature.ruler.ui.CameraPermissionContent
@@ -145,5 +151,130 @@ class RulerScreenTest {
         composeTestRule.onNodeWithTag("reticle_snapped").assertDoesNotExist()
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
         composeTestRule.onNodeWithTag("plane_scan_guidance").assertIsDisplayed()
+    }
+
+    @Test
+    fun whenStartAnchorPlaced_previewSegmentAndDynamicDistanceAreDisplayed() {
+        val startAnchor = Anchor("anchor-1", Vector3D(0f, 0f, -1f))
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            hasValidHit = true,
+            trackingState = TrackingState.READY,
+            anchors = listOf(startAnchor),
+            isMeasuring = true,
+            previewDistance = Distance.fromCentimeters(35.0f),
+            canUndo = true,
+            canReset = true,
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(
+                uiState = state,
+                projectToScreen = { _, _, _ -> ScreenPosition(200f, 400f) },
+            )
+        }
+
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
+        composeTestRule.onNodeWithTag("anchor_anchor-1").assertExists()
+        composeTestRule.onNodeWithTag("preview_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("distance_card").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("35.0 cm").assertCountEquals(2)
+        composeTestRule.onNodeWithTag("button_undo").assertIsEnabled()
+        composeTestRule.onNodeWithTag("button_reset").assertIsEnabled()
+    }
+
+    @Test
+    fun whenRulerSegmentConfirmed_fixedDistanceLabelAndSegmentAreDisplayed() {
+        val start = Anchor("anchor-1", Vector3D(0f, 0f, -1f))
+        val end = Anchor("anchor-2", Vector3D(0.3f, 0.4f, -1f))
+        val segment = RulerSegment(start = start, end = end)
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            hasValidHit = true,
+            trackingState = TrackingState.READY,
+            anchors = listOf(start, end),
+            rulerSegments = listOf(segment),
+            previewDistance = segment.distance,
+            isMeasuring = false,
+            canUndo = true,
+            canReset = true,
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(
+                uiState = state,
+                projectToScreen = { pos, _, _ ->
+                    if (pos == start.position) ScreenPosition(100f, 200f) else ScreenPosition(300f, 400f)
+                },
+            )
+        }
+
+        composeTestRule.onNodeWithTag("ruler_segment_canvas").assertExists()
+        composeTestRule.onNodeWithTag("segment_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("distance_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_undo").assertIsEnabled()
+        composeTestRule.onNodeWithTag("button_reset").assertIsEnabled()
+    }
+
+    @Test
+    fun headless_twoPointMeasurement_fullFlow_verifiesStateTransitionsAndUi() {
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(arSessionPort = fakeArPort)
+        viewModel.onCameraPermissionResult(granted = true)
+
+        fakeArPort.setScreenProjection(Vector3D(0f, 0f, -1f), ScreenPosition(150f, 200f))
+        fakeArPort.setScreenProjection(Vector3D(0.3f, 0.4f, -1f), ScreenPosition(250f, 300f))
+        fakeArPort.setScreenProjection(Vector3D(0.15f, 0.2f, -1f), ScreenPosition(200f, 250f))
+
+        composeTestRule.setContent {
+            val uiState = viewModel.uiState.collectAsState().value
+            RulerMeasurementContent(
+                uiState = uiState,
+                onPlaceAnchor = viewModel::onPlaceAnchor,
+                onUndo = viewModel::onUndo,
+                onReset = viewModel::onReset,
+                projectToScreen = viewModel::projectToScreen,
+            )
+        }
+
+        // 1. Aim at plane with valid hit
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f), isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
+
+        // 2. Place start anchor
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
+        composeTestRule.onNodeWithTag("preview_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("anchor_anchor-1").assertExists()
+        composeTestRule.onNodeWithTag("button_undo").assertIsEnabled()
+
+        // 3. Move camera to second point (50 cm away)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f), isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onAllNodesWithText("50.0 cm").assertCountEquals(2)
+
+        // 4. Place end anchor to finalize segment
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("ruler_segment_canvas").assertExists()
+        composeTestRule.onNodeWithTag("segment_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
+
+        // 5. Undo reverts back to measuring preview
+        composeTestRule.onNodeWithTag("button_undo").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
+        composeTestRule.onNodeWithTag("ruler_segment_canvas").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
     }
 }
