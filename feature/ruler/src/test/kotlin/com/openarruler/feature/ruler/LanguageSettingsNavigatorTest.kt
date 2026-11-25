@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowPackageManager
 
 @RunWith(RobolectricTestRunner::class)
 class LanguageSettingsNavigatorTest {
@@ -43,15 +44,11 @@ class LanguageSettingsNavigatorTest {
     @Test
     fun openLanguageSettings_onAndroid13Plus_launchesAppLocaleSettingsWhenAvailable() {
         val app = RuntimeEnvironment.getApplication()
-        val shadowPm = shadowOf(app.packageManager)
-        val component = ComponentName("com.android.settings", "com.android.settings.AppLocaleSettings")
-        shadowPm.addActivityIfNotPresent(component)
-        shadowPm.addIntentFilterForActivity(
-            component,
-            IntentFilter(Settings.ACTION_APP_LOCALE_SETTINGS).apply {
-                addCategory(Intent.CATEGORY_DEFAULT)
-                addDataScheme("package")
-            },
+        registerSettingsActivity(
+            shadowPm = shadowOf(app.packageManager),
+            className = "com.android.settings.AppLocaleSettings",
+            action = Settings.ACTION_APP_LOCALE_SETTINGS,
+            dataScheme = "package",
         )
 
         LanguageSettingsNavigator.openLanguageSettings(
@@ -68,14 +65,10 @@ class LanguageSettingsNavigatorTest {
     @Test
     fun openLanguageSettings_onAndroid13Plus_fallsBackToSystemLocaleSettingsWhenAppLocaleUnavailable() {
         val app = RuntimeEnvironment.getApplication()
-        val shadowPm = shadowOf(app.packageManager)
-        val fallbackComponent = ComponentName("com.android.settings", "com.android.settings.LocaleSettings")
-        shadowPm.addActivityIfNotPresent(fallbackComponent)
-        shadowPm.addIntentFilterForActivity(
-            fallbackComponent,
-            IntentFilter(Settings.ACTION_LOCALE_SETTINGS).apply {
-                addCategory(Intent.CATEGORY_DEFAULT)
-            },
+        registerSettingsActivity(
+            shadowPm = shadowOf(app.packageManager),
+            className = "com.android.settings.LocaleSettings",
+            action = Settings.ACTION_LOCALE_SETTINGS,
         )
 
         LanguageSettingsNavigator.openLanguageSettings(
@@ -92,14 +85,10 @@ class LanguageSettingsNavigatorTest {
     @Test
     fun openLanguageSettings_onAndroid12AndBelow_launchesSystemLocaleSettings() {
         val app = RuntimeEnvironment.getApplication()
-        val shadowPm = shadowOf(app.packageManager)
-        val systemComponent = ComponentName("com.android.settings", "com.android.settings.LocaleSettings")
-        shadowPm.addActivityIfNotPresent(systemComponent)
-        shadowPm.addIntentFilterForActivity(
-            systemComponent,
-            IntentFilter(Settings.ACTION_LOCALE_SETTINGS).apply {
-                addCategory(Intent.CATEGORY_DEFAULT)
-            },
+        registerSettingsActivity(
+            shadowPm = shadowOf(app.packageManager),
+            className = "com.android.settings.LocaleSettings",
+            action = Settings.ACTION_LOCALE_SETTINGS,
         )
 
         LanguageSettingsNavigator.openLanguageSettings(
@@ -110,5 +99,24 @@ class LanguageSettingsNavigatorTest {
         val launchedIntent = shadowOf(app).nextStartedActivity
         assertEquals(Settings.ACTION_LOCALE_SETTINGS, launchedIntent.action)
         assertNull(launchedIntent.data)
+    }
+
+    private fun registerSettingsActivity(
+        shadowPm: ShadowPackageManager,
+        className: String,
+        action: String,
+        dataScheme: String? = null,
+    ) {
+        val component = ComponentName("com.android.settings", className)
+        shadowPm.addActivityIfNotPresent(component)
+        shadowPm.addIntentFilterForActivity(
+            component,
+            IntentFilter(action).apply {
+                addCategory(Intent.CATEGORY_DEFAULT)
+                if (dataScheme != null) {
+                    addDataScheme(dataScheme)
+                }
+            },
+        )
     }
 }

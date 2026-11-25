@@ -70,12 +70,11 @@ import kotlinx.coroutines.flow.emptyFlow
 @Composable
 fun RulerScreen(
     viewModel: RulerViewModel,
-    onOpenLanguageSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
-    val openLanguageSettings = onOpenLanguageSettings ?: {
+    val openLanguageSettings = {
         LanguageSettingsNavigator.openLanguageSettings(context)
     }
 
@@ -119,7 +118,7 @@ fun RulerScreen(
                 onPlaceAnchor = viewModel::onPlaceAnchor,
                 onUndo = viewModel::onUndo,
                 onClear = viewModel::onClear,
-                onToggleUnit = viewModel::onToggleMeasurementUnit,
+                onToggleMeasurementUnit = viewModel::onToggleMeasurementUnit,
                 onOpenLanguageSettings = openLanguageSettings,
                 projectToScreen = viewModel::projectToScreen,
             )
@@ -191,7 +190,7 @@ fun RulerMeasurementContent(
     onPlaceAnchor: () -> Unit = {},
     onUndo: () -> Unit = {},
     onClear: () -> Unit = {},
-    onToggleUnit: () -> Unit = {},
+    onToggleMeasurementUnit: () -> Unit = {},
     onOpenLanguageSettings: () -> Unit = {},
     projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition? = { _, _ -> null },
     modifier: Modifier = Modifier,
@@ -217,7 +216,7 @@ fun RulerMeasurementContent(
             modifier = Modifier.align(Alignment.Center),
         )
 
-        // Top HUD: unit toggle, language settings shortcut, and tracking state banner
+        // Top HUD: measurement unit toggle, language settings shortcut, and tracking state banner
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -231,9 +230,9 @@ fun RulerMeasurementContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                UnitToggleButton(
+                MeasurementUnitToggleButton(
                     measurementUnit = uiState.measurementUnit,
-                    onClick = onToggleUnit,
+                    onClick = onToggleMeasurementUnit,
                 )
                 LanguageSettingsButton(
                     onClick = onOpenLanguageSettings,
@@ -268,7 +267,7 @@ fun RulerMeasurementContent(
 }
 
 @Composable
-private fun UnitToggleButton(
+private fun MeasurementUnitToggleButton(
     measurementUnit: MeasurementUnit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

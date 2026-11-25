@@ -34,6 +34,7 @@ class RulerViewModel(
 
     private val initialMeasurementUnit: MeasurementUnit =
         unitRepository.loadSavedUnit() ?: MeasurementUnit.defaultForCountryCode(defaultCountryCode)
+            .also(unitRepository::saveUnit)
 
     private val isCameraPermissionGranted = MutableStateFlow(false)
     private val measurementState = MutableStateFlow<MeasurementState>(MeasurementState.Idle)

@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.openarruler.core.ar.ArCoreSessionAdapter
+import com.openarruler.feature.ruler.DeviceLocaleResolver
 import com.openarruler.feature.ruler.RulerViewModel
 import com.openarruler.feature.ruler.SharedPreferencesMeasurementUnitRepository
 import com.openarruler.feature.ruler.ui.RulerScreen
@@ -22,7 +23,7 @@ class MainActivity : ComponentActivity() {
         // Manual Dependency Injection per ADR-0004
         val arSessionPort = ArCoreSessionAdapter(applicationContext)
         val unitRepository = SharedPreferencesMeasurementUnitRepository(applicationContext)
-        val defaultCountryCode = resources.configuration.locales[0].country
+        val defaultCountryCode = DeviceLocaleResolver.resolveDeviceCountryCode()
         viewModel = RulerViewModel(
             arSessionPort = arSessionPort,
             unitRepository = unitRepository,

@@ -638,7 +638,7 @@ class RulerScreenTest {
                 onPlaceAnchor = viewModel::onPlaceAnchor,
                 onUndo = viewModel::onUndo,
                 onClear = viewModel::onClear,
-                onToggleUnit = viewModel::onToggleMeasurementUnit,
+                onToggleMeasurementUnit = viewModel::onToggleMeasurementUnit,
                 projectToScreen = viewModel::projectToScreen,
             )
         }

@@ -409,23 +409,36 @@ class RulerViewModelTest {
     }
 
     @Test
-    fun initialUnit_isInferredFromCountryCodeWhenNoSavedPreferenceExists() = runTest {
+    fun initialUnit_isInferredFromCountryCodeAndPersistedOnFirstLaunch() = runTest {
+        val usRepository = InMemoryMeasurementUnitRepository()
         val usViewModel = RulerViewModel(
             arSessionPort = fakeArPort,
-            unitRepository = InMemoryMeasurementUnitRepository(),
+            unitRepository = usRepository,
             defaultCountryCode = "US",
         )
+        val jpRepository = InMemoryMeasurementUnitRepository()
         val jpViewModel = RulerViewModel(
             arSessionPort = fakeArPort,
-            unitRepository = InMemoryMeasurementUnitRepository(),
+            unitRepository = jpRepository,
             defaultCountryCode = "JP",
         )
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(MeasurementUnit.IMPERIAL, usViewModel.uiState.value.measurementUnit)
+        assertEquals(MeasurementUnit.IMPERIAL, usRepository.loadSavedUnit())
         assertEquals("0.0 in", usViewModel.uiState.value.displayedDistanceText)
         assertEquals(MeasurementUnit.METRIC, jpViewModel.uiState.value.measurementUnit)
+        assertEquals(MeasurementUnit.METRIC, jpRepository.loadSavedUnit())
         assertEquals("0.0 cm", jpViewModel.uiState.value.displayedDistanceText)
+
+        // Recreating after a per-app language switch (country-less locale) preserves the initial unit
+        val recreatedAfterLanguageSwitch = RulerViewModel(
+            arSessionPort = fakeArPort,
+            unitRepository = usRepository,
+            defaultCountryCode = "",
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(MeasurementUnit.IMPERIAL, recreatedAfterLanguageSwitch.uiState.value.measurementUnit)
     }
 
     @Test

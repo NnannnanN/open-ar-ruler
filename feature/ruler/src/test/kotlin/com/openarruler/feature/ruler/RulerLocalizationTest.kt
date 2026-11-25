@@ -31,89 +31,31 @@ class RulerLocalizationTest {
     @Test
     @Config(qualifiers = "en")
     fun englishLocale_rendersEnglishUiWithMetricAndImperialIndependently() {
-        val fakeArPort = FakeArSessionPort()
-        val viewModel = RulerViewModel(
-            arSessionPort = fakeArPort,
-            unitRepository = InMemoryMeasurementUnitRepository(),
+        assertLocaleIndependentUnitToggle(
             defaultCountryCode = "US",
+            previewOffsetMeters = 0.254f,
+            expectedTotalLabel = "Total",
+            expectedTrackingBanner = "Detected plane found. Ready to place anchor.",
+            expectedInitialUnitLabel = "in / ft",
+            expectedInitialDistance = "10.0 in",
+            expectedToggledUnitLabel = "cm / m",
+            expectedToggledDistance = "25.4 cm",
         )
-        viewModel.onCameraPermissionResult(granted = true)
-
-        composeTestRule.setContent {
-            val uiState = viewModel.uiState.collectAsState().value
-            RulerMeasurementContent(
-                uiState = uiState,
-                onPlaceAnchor = viewModel::onPlaceAnchor,
-                onToggleUnit = viewModel::onToggleMeasurementUnit,
-            )
-        }
-
-        fakeArPort.emitTrackingState(TrackingState.READY)
-        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f), isPlaneTracked = true))
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
-        composeTestRule.waitForIdle()
-
-        fakeArPort.emitHitResult(HitResult(Vector3D(0.254f, 0f, -1f), isPlaneTracked = true))
-        composeTestRule.waitForIdle()
-
-        // Starts in Imperial (US country code) with English UI
-        composeTestRule.onNodeWithTag("total_distance_label").assertTextEquals("Total")
-        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("10.0 in")
-        composeTestRule.onNodeWithTag("button_toggle_unit").assertTextEquals("in / ft")
-        composeTestRule.onNodeWithText("Detected plane found. Ready to place anchor.").assertIsDisplayed()
-
-        // Toggle to Metric while keeping English UI unchanged
-        composeTestRule.onNodeWithTag("button_toggle_unit").performClick()
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("total_distance_label").assertTextEquals("Total")
-        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("25.4 cm")
-        composeTestRule.onNodeWithTag("button_toggle_unit").assertTextEquals("cm / m")
     }
 
     @Test
     @Config(qualifiers = "ja")
     fun japaneseLocale_rendersJapaneseUiWithMetricAndImperialIndependently() {
-        val fakeArPort = FakeArSessionPort()
-        val viewModel = RulerViewModel(
-            arSessionPort = fakeArPort,
-            unitRepository = InMemoryMeasurementUnitRepository(),
+        assertLocaleIndependentUnitToggle(
             defaultCountryCode = "JP",
+            previewOffsetMeters = 1.0f,
+            expectedTotalLabel = "合計",
+            expectedTrackingBanner = "検出平面を捕捉しました。アンカーを配置できます。",
+            expectedInitialUnitLabel = "cm / m",
+            expectedInitialDistance = "1.00 m",
+            expectedToggledUnitLabel = "in / ft",
+            expectedToggledDistance = "3.28 ft",
         )
-        viewModel.onCameraPermissionResult(granted = true)
-
-        composeTestRule.setContent {
-            val uiState = viewModel.uiState.collectAsState().value
-            RulerMeasurementContent(
-                uiState = uiState,
-                onPlaceAnchor = viewModel::onPlaceAnchor,
-                onToggleUnit = viewModel::onToggleMeasurementUnit,
-            )
-        }
-
-        fakeArPort.emitTrackingState(TrackingState.READY)
-        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f), isPlaneTracked = true))
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
-        composeTestRule.waitForIdle()
-
-        fakeArPort.emitHitResult(HitResult(Vector3D(1.0f, 0f, -1f), isPlaneTracked = true))
-        composeTestRule.waitForIdle()
-
-        // Starts in Metric (JP country code) with Japanese UI
-        composeTestRule.onNodeWithTag("total_distance_label").assertTextEquals("合計")
-        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("1.00 m")
-        composeTestRule.onNodeWithTag("button_toggle_unit").assertTextEquals("cm / m")
-        composeTestRule.onNodeWithText("検出平面を捕捉しました。アンカーを配置できます。").assertIsDisplayed()
-
-        // Toggle to Imperial while keeping Japanese UI unchanged
-        composeTestRule.onNodeWithTag("button_toggle_unit").performClick()
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("total_distance_label").assertTextEquals("合計")
-        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("3.28 ft")
-        composeTestRule.onNodeWithTag("button_toggle_unit").assertTextEquals("in / ft")
     }
 
     @Test
@@ -143,5 +85,54 @@ class RulerLocalizationTest {
         }
 
         composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("1.25 m")
+    }
+
+    private fun assertLocaleIndependentUnitToggle(
+        defaultCountryCode: String,
+        previewOffsetMeters: Float,
+        expectedTotalLabel: String,
+        expectedTrackingBanner: String,
+        expectedInitialUnitLabel: String,
+        expectedInitialDistance: String,
+        expectedToggledUnitLabel: String,
+        expectedToggledDistance: String,
+    ) {
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(
+            arSessionPort = fakeArPort,
+            unitRepository = InMemoryMeasurementUnitRepository(),
+            defaultCountryCode = defaultCountryCode,
+        )
+        viewModel.onCameraPermissionResult(granted = true)
+
+        composeTestRule.setContent {
+            val uiState = viewModel.uiState.collectAsState().value
+            RulerMeasurementContent(
+                uiState = uiState,
+                onPlaceAnchor = viewModel::onPlaceAnchor,
+                onToggleMeasurementUnit = viewModel::onToggleMeasurementUnit,
+            )
+        }
+
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f), isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        fakeArPort.emitHitResult(HitResult(Vector3D(previewOffsetMeters, 0f, -1f), isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("total_distance_label").assertTextEquals(expectedTotalLabel)
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals(expectedInitialDistance)
+        composeTestRule.onNodeWithTag("button_toggle_unit").assertTextEquals(expectedInitialUnitLabel)
+        composeTestRule.onNodeWithText(expectedTrackingBanner).assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("button_toggle_unit").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("total_distance_label").assertTextEquals(expectedTotalLabel)
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals(expectedToggledDistance)
+        composeTestRule.onNodeWithTag("button_toggle_unit").assertTextEquals(expectedToggledUnitLabel)
     }
 }
