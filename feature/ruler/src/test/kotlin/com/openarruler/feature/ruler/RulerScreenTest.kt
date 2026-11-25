@@ -466,4 +466,147 @@ class RulerScreenTest {
         composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("120.0 cm")
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
     }
+
+    @Test
+    fun whenNoAnchorsPlaced_undoAndClearButtonsAreDisabled() {
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            trackingState = TrackingState.READY,
+            hasValidHit = true,
+            currentHitPosition = Vector3D(0f, 0f, -1f),
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(uiState = state)
+        }
+
+        composeTestRule.onNodeWithTag("button_undo").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_clear").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
+    }
+
+    @Test
+    fun headless_undoAndClear_fullFlow_verifiesPlaceUndoRePlaceAndClear() {
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(arSessionPort = fakeArPort)
+        viewModel.onCameraPermissionResult(granted = true)
+
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f) // 50.0 cm from p1
+        val p3 = Vector3D(0.3f, 0.4f, -1.3f) // 30.0 cm from p2
+        val p3Replacement = Vector3D(0.3f, 0.8f, -1f) // 40.0 cm from p2
+
+        fakeArPort.setScreenProjection(p1, ScreenPosition(100f, 200f))
+        fakeArPort.setScreenProjection(p2, ScreenPosition(200f, 250f))
+        fakeArPort.setScreenProjection(p3, ScreenPosition(300f, 300f))
+        fakeArPort.setScreenProjection(p3Replacement, ScreenPosition(260f, 360f))
+        fakeArPort.setScreenProjection(p1.midpointTo(p2), ScreenPosition(150f, 225f))
+        fakeArPort.setScreenProjection(p2.midpointTo(p3), ScreenPosition(250f, 275f))
+        fakeArPort.setScreenProjection(p2.midpointTo(p3Replacement), ScreenPosition(230f, 305f))
+
+        composeTestRule.setContent {
+            val uiState = viewModel.uiState.collectAsState().value
+            RulerMeasurementContent(
+                uiState = uiState,
+                anchorPlacedEvents = viewModel.anchorPlacedEvents,
+                onPlaceAnchor = viewModel::onPlaceAnchor,
+                onUndo = viewModel::onUndo,
+                onClear = viewModel::onClear,
+                projectToScreen = viewModel::projectToScreen,
+            )
+        }
+
+        // 1. Initial aiming state: 0 anchors -> Undo and Clear buttons are disabled
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(p1, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("button_undo").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_clear").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("0.0 cm")
+
+        // 2. Place Anchor 1 -> Undo and Clear buttons become enabled
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("button_undo").assertIsEnabled()
+        composeTestRule.onNodeWithTag("button_clear").assertIsEnabled()
+        composeTestRule.onNodeWithTag("anchor_anchor-1").assertExists()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
+
+        // 3. Place Anchor 2 (+50 cm) and Anchor 3 (+30 cm) -> total 80.0 cm
+        fakeArPort.emitHitResult(HitResult(p2, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        fakeArPort.emitHitResult(HitResult(p3, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("anchor_anchor-3").assertExists()
+        composeTestRule.onNodeWithTag("segment_distance_label_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("segment_distance_label_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("80.0 cm")
+
+        // 4. Aim at new position (40 cm from p2) and click Undo
+        // -> removes Anchor 3 & segment 1, reconnects preview segment from Anchor 2 (p2) to reticle
+        fakeArPort.emitHitResult(HitResult(p3Replacement, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("button_undo").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("anchor_anchor-3").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("segment_distance_label_1").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("anchor_anchor-2").assertExists()
+        composeTestRule.onNodeWithTag("segment_distance_label_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
+        composeTestRule.onNodeWithTag("preview_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithText("40.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("90.0 cm")
+        composeTestRule.onNodeWithTag("button_undo").assertIsEnabled()
+
+        // 5. Re-place Anchor 3 at p3Replacement -> confirms 40.0 cm segment, total = 90.0 cm
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("anchor_anchor-3").assertExists()
+        composeTestRule.onNodeWithTag("segment_distance_label_1").assertIsDisplayed()
+        composeTestRule.onNodeWithText("40.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("90.0 cm")
+
+        // 6. Click Clear -> removes all anchors & segments and resets to initial aiming state
+        composeTestRule.onNodeWithTag("button_clear").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("anchor_anchor-1").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("anchor_anchor-2").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("anchor_anchor-3").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ruler_segment_canvas").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("segment_distance_label_0").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("segment_distance_label_1").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("preview_distance_label").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("0.0 cm")
+        composeTestRule.onNodeWithTag("button_undo").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_clear").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("reticle_snapped").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
+
+        // 7. Place 1 anchor after Clear, then Undo -> returns to 0 anchors and disables Undo/Clear
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("anchor_anchor-1").assertExists()
+        composeTestRule.onNodeWithTag("button_undo").assertIsEnabled()
+
+        composeTestRule.onNodeWithTag("button_undo").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("anchor_anchor-1").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("button_undo").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_clear").assertIsNotEnabled()
+    }
 }

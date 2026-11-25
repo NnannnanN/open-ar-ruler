@@ -8,7 +8,7 @@
     <string name="tracking_lost">Tracking lost. Point device at the scanned detected plane.</string>
     <string name="action_place_anchor">Place Anchor</string>
     <string name="action_undo">Undo</string>
-    <string name="action_reset">Reset</string>
+    <string name="action_clear">Clear</string>
     <string name="guidance_aim_at_plane">Aim reticle at a detected plane, or scan more detected planes</string>
     <string name="preview_distance_placeholder">0.0 cm</string>
     <string name="measurement_total_distance_label">Total</string>

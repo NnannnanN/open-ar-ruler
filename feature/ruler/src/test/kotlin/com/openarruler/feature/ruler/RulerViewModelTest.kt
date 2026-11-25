@@ -291,4 +291,133 @@ class RulerViewModelTest {
         assertEquals(4, events.size)
         collectJob.cancel()
     }
+
+    @Test
+    fun undoAndClear_whenIdle_areDisabledAndNoOp() = runTest {
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val initial = viewModel.uiState.value
+        assertFalse(initial.canUndo)
+        assertFalse(initial.canClear)
+
+        viewModel.onUndo()
+        viewModel.onClear()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val after = viewModel.uiState.value
+        assertTrue(after.anchors.isEmpty())
+        assertFalse(after.isMeasuring)
+        assertFalse(after.canUndo)
+        assertFalse(after.canClear)
+    }
+
+    @Test
+    fun onUndo_removesLatestAnchorAndReconnectsPreviewSegmentToPreviousAnchor() = runTest {
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f) // 50 cm from p1
+        val p3 = Vector3D(0.3f, 0.4f, -1.3f) // 30 cm from p2
+        val newReticleTarget = Vector3D(0.3f, 0.8f, -1f) // 40 cm from p2
+
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+
+        // Place 3 anchors (2 confirmed segments: 50 cm + 30 cm = 80 cm)
+        fakeArPort.emitHitResult(HitResult(p1))
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onPlaceAnchor()
+
+        fakeArPort.emitHitResult(HitResult(p2))
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onPlaceAnchor()
+
+        fakeArPort.emitHitResult(HitResult(p3))
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onPlaceAnchor()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.canUndo)
+        assertTrue(viewModel.uiState.value.canClear)
+        assertEquals(3, viewModel.uiState.value.anchors.size)
+        assertEquals(2, viewModel.uiState.value.rulerSegments.size)
+
+        // Move reticle to new target and undo 3rd anchor -> preview reconnects from p2 (40 cm), total = 90 cm
+        fakeArPort.emitHitResult(HitResult(newReticleTarget))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.onUndo()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val afterFirstUndo = viewModel.uiState.value
+        assertEquals(2, afterFirstUndo.anchors.size)
+        assertEquals(1, afterFirstUndo.rulerSegments.size)
+        assertEquals("anchor-2", afterFirstUndo.latestAnchor?.id)
+        assertEquals(50.0f, afterFirstUndo.confirmedTotalDistance.inCentimeters, 1e-4f)
+        assertEquals(40.0f, afterFirstUndo.previewDistance!!.inCentimeters, 1e-4f)
+        assertEquals("40.0 cm", afterFirstUndo.previewDistanceText)
+        assertEquals("90.0 cm", afterFirstUndo.displayedDistanceText)
+        assertTrue(afterFirstUndo.canUndo)
+        assertTrue(afterFirstUndo.canClear)
+
+        // Re-place 3rd anchor at newReticleTarget -> confirmed total = 90 cm
+        viewModel.onPlaceAnchor()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val afterRePlace = viewModel.uiState.value
+        assertEquals(3, afterRePlace.anchors.size)
+        assertEquals(2, afterRePlace.rulerSegments.size)
+        assertEquals(90.0f, afterRePlace.confirmedTotalDistance.inCentimeters, 1e-4f)
+        assertEquals("90.0 cm", afterRePlace.displayedDistanceText)
+
+        // Undo 3 times back to Idle -> canUndo and canClear become false
+        viewModel.onUndo()
+        viewModel.onUndo()
+        viewModel.onUndo()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val backToIdle = viewModel.uiState.value
+        assertTrue(backToIdle.anchors.isEmpty())
+        assertTrue(backToIdle.rulerSegments.isEmpty())
+        assertFalse(backToIdle.isMeasuring)
+        assertFalse(backToIdle.canUndo)
+        assertFalse(backToIdle.canClear)
+        assertNull(backToIdle.previewDistance)
+        assertEquals("0.0 cm", backToIdle.displayedDistanceText)
+        assertTrue(backToIdle.canPlaceAnchor)
+    }
+
+    @Test
+    fun onClear_removesAllAnchorsAndSegmentsAndResetsToInitialAimingState() = runTest {
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onPlaceAnchor()
+
+        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onPlaceAnchor()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(2, viewModel.uiState.value.anchors.size)
+        assertTrue(viewModel.uiState.value.canClear)
+
+        viewModel.onClear()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val cleared = viewModel.uiState.value
+        assertTrue(cleared.anchors.isEmpty())
+        assertTrue(cleared.rulerSegments.isEmpty())
+        assertNull(cleared.latestAnchor)
+        assertFalse(cleared.isMeasuring)
+        assertFalse(cleared.canUndo)
+        assertFalse(cleared.canClear)
+        assertNull(cleared.previewDistance)
+        assertEquals("0.0 cm", cleared.displayedDistanceText)
+        assertTrue(cleared.hasValidHit)
+        assertTrue(cleared.canPlaceAnchor)
+    }
 }

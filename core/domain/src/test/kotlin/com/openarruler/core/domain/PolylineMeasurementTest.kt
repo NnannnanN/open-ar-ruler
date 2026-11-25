@@ -86,4 +86,35 @@ class PolylineMeasurementTest {
         assertNull(measurement.previewDistanceTo(null))
         assertEquals(50.0f, measurement.totalDistanceWithPreview(null).inCentimeters, 1e-4f)
     }
+
+    @Test
+    fun `removing last anchor drops latest anchor and its connected ruler segment`() {
+        val p1 = Vector3D(0.0f, 0.0f, 0.0f)
+        val p2 = Vector3D(0.3f, 0.4f, 0.0f) // 50 cm
+        val p3 = Vector3D(0.3f, 0.4f, -0.3f) // 30 cm
+        val reticleTarget = Vector3D(0.3f, 0.8f, 0.0f) // 40 cm from p2
+
+        val measurement = PolylineMeasurement.EMPTY
+            .appendAnchor(p1)
+            .appendAnchor(p2)
+            .appendAnchor(p3)
+
+        val afterFirstRemove = measurement.removeLastAnchor()
+        assertEquals(2, afterFirstRemove.anchors.size)
+        assertEquals(1, afterFirstRemove.segments.size)
+        assertEquals(Anchor(id = "anchor-2", position = p2), afterFirstRemove.latestAnchor)
+        assertEquals(50.0f, afterFirstRemove.totalDistance.inCentimeters, 1e-4f)
+        assertEquals(40.0f, afterFirstRemove.previewDistanceTo(reticleTarget)!!.inCentimeters, 1e-4f)
+        assertEquals(90.0f, afterFirstRemove.totalDistanceWithPreview(reticleTarget).inCentimeters, 1e-4f)
+
+        val afterSecondRemove = afterFirstRemove.removeLastAnchor()
+        assertEquals(1, afterSecondRemove.anchors.size)
+        assertTrue(afterSecondRemove.segments.isEmpty())
+        assertEquals(Anchor(id = "anchor-1", position = p1), afterSecondRemove.latestAnchor)
+        assertEquals(0.0f, afterSecondRemove.totalDistance.inMeters, 1e-4f)
+
+        val afterThirdRemove = afterSecondRemove.removeLastAnchor()
+        assertEquals(PolylineMeasurement.EMPTY, afterThirdRemove)
+        assertEquals(PolylineMeasurement.EMPTY, afterThirdRemove.removeLastAnchor())
+    }
 }

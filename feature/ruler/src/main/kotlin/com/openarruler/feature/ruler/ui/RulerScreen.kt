@@ -105,6 +105,8 @@ fun RulerScreen(
                 uiState = uiState,
                 anchorPlacedEvents = viewModel.anchorPlacedEvents,
                 onPlaceAnchor = viewModel::onPlaceAnchor,
+                onUndo = viewModel::onUndo,
+                onClear = viewModel::onClear,
                 projectToScreen = viewModel::projectToScreen,
             )
         }
@@ -160,6 +162,8 @@ fun RulerMeasurementContent(
     uiState: RulerUiState,
     anchorPlacedEvents: Flow<Unit> = emptyFlow(),
     onPlaceAnchor: () -> Unit = {},
+    onUndo: () -> Unit = {},
+    onClear: () -> Unit = {},
     projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition? = { _, _ -> null },
     modifier: Modifier = Modifier,
 ) {
@@ -205,6 +209,8 @@ fun RulerMeasurementContent(
         BottomControlBar(
             uiState = uiState,
             onPlaceAnchor = onPlaceAnchor,
+            onUndo = onUndo,
+            onClear = onClear,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 32.dp, start = 16.dp, end = 16.dp),
@@ -288,6 +294,8 @@ fun TrackingStateBanner(
 fun BottomControlBar(
     uiState: RulerUiState,
     onPlaceAnchor: () -> Unit = {},
+    onUndo: () -> Unit = {},
+    onClear: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -329,7 +337,7 @@ fun BottomControlBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilledIconButton(
-                onClick = {},
+                onClick = onUndo,
                 enabled = uiState.canUndo,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0x88424242),
@@ -366,18 +374,18 @@ fun BottomControlBar(
             }
 
             FilledIconButton(
-                onClick = {},
-                enabled = uiState.canReset,
+                onClick = onClear,
+                enabled = uiState.canClear,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0x88424242),
                     disabledContainerColor = Color(0x44212121),
                 ),
-                modifier = Modifier.testTag("button_reset"),
+                modifier = Modifier.testTag("button_clear"),
             ) {
                 Icon(
                     imageVector = Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.action_reset),
-                    tint = if (uiState.canReset) Color.White else Color.Gray,
+                    contentDescription = stringResource(R.string.action_clear),
+                    tint = if (uiState.canClear) Color.White else Color.Gray,
                 )
             }
         }

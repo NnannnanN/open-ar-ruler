@@ -23,6 +23,9 @@ data class PolylineMeasurement(
         return copy(anchors = anchors + Anchor(id = nextId, position = position))
     }
 
+    fun removeLastAnchor(): PolylineMeasurement =
+        if (anchors.isEmpty()) this else copy(anchors = anchors.dropLast(1))
+
     fun previewDistanceTo(targetPosition: Vector3D?): Distance? {
         val last = latestAnchor ?: return null
         val target = targetPosition ?: return null

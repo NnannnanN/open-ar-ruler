@@ -76,6 +76,20 @@ class RulerViewModel(
         }
     }
 
+    fun onUndo() {
+        val nextState = measurementState.value.undo()
+        if (nextState != measurementState.value) {
+            measurementState.value = nextState
+        }
+    }
+
+    fun onClear() {
+        val nextState = measurementState.value.clear()
+        if (nextState != measurementState.value) {
+            measurementState.value = nextState
+        }
+    }
+
     fun projectToScreen(position: Vector3D, viewport: ViewportSize): ScreenPosition? =
         arSessionPort.projectToScreen(position, viewport)
 

@@ -106,4 +106,89 @@ class MeasurementStateTest {
             MeasurementState.Measuring(PolylineMeasurement.EMPTY)
         }
     }
+
+    @Test
+    fun `idle state disables undo and returns idle on undo`() {
+        val state: MeasurementState = MeasurementState.Idle
+
+        assertFalse(state.canUndo)
+        assertEquals(MeasurementState.Idle, state.undo())
+    }
+
+    @Test
+    fun `undo removes latest anchor and reconnects preview segment to previous anchor`() {
+        val p1 = Vector3D(0.0f, 0.0f, -1.0f)
+        val p2 = Vector3D(0.3f, 0.4f, -1.0f) // +50 cm
+        val p3 = Vector3D(0.3f, 0.4f, -1.3f) // +30 cm
+        val reticleTarget = Vector3D(0.3f, 0.8f, -1.0f) // 40 cm from p2
+        val replacedP3 = Vector3D(0.3f, 0.8f, -1.0f) // 40 cm from p2
+
+        val measuring = MeasurementState.Idle
+            .placeAnchor(p1)
+            .placeAnchor(p2)
+            .placeAnchor(p3)
+
+        assertTrue(measuring.canUndo)
+
+        // Undo 3rd anchor -> 2 anchors, 1 segment (50 cm), preview reconnects to p2
+        val afterFirstUndo = assertInstanceOf(MeasurementState.Measuring::class.java, measuring.undo())
+        assertEquals(2, afterFirstUndo.anchors.size)
+        assertEquals(1, afterFirstUndo.segments.size)
+        assertEquals("anchor-2", afterFirstUndo.latestAnchor?.id)
+        assertEquals(p2, afterFirstUndo.latestAnchor?.position)
+        assertEquals(50.0f, afterFirstUndo.totalDistance.inCentimeters, 1e-4f)
+        assertEquals(40.0f, afterFirstUndo.previewDistanceTo(reticleTarget)!!.inCentimeters, 1e-4f)
+        assertEquals(90.0f, afterFirstUndo.totalDistanceWithPreview(reticleTarget).inCentimeters, 1e-4f)
+        assertTrue(afterFirstUndo.canUndo)
+
+        // Re-placing anchor after undo creates a new segment from p2
+        val rePlaced = assertInstanceOf(MeasurementState.Measuring::class.java, afterFirstUndo.placeAnchor(replacedP3))
+        assertEquals(3, rePlaced.anchors.size)
+        assertEquals(2, rePlaced.segments.size)
+        assertEquals("anchor-3", rePlaced.latestAnchor?.id)
+        assertEquals(40.0f, rePlaced.segments[1].distance.inCentimeters, 1e-4f)
+        assertEquals(90.0f, rePlaced.totalDistance.inCentimeters, 1e-4f)
+
+        // Undo back to 1 anchor -> 0 segments, preview reconnects to p1
+        val singleAnchorState = assertInstanceOf(MeasurementState.Measuring::class.java, afterFirstUndo.undo())
+        assertEquals(1, singleAnchorState.anchors.size)
+        assertTrue(singleAnchorState.segments.isEmpty())
+        assertEquals("anchor-1", singleAnchorState.latestAnchor?.id)
+        assertEquals(0.0f, singleAnchorState.totalDistance.inMeters, 1e-4f)
+        assertEquals(50.0f, singleAnchorState.previewDistanceTo(p2)!!.inCentimeters, 1e-4f)
+        assertTrue(singleAnchorState.canUndo)
+
+        // Undo last remaining anchor -> transitions to Idle and disables undo
+        val backToIdle = singleAnchorState.undo()
+        assertEquals(MeasurementState.Idle, backToIdle)
+        assertFalse(backToIdle.canUndo)
+        assertFalse(backToIdle.isMeasuring)
+        assertNull(backToIdle.latestAnchor)
+        assertNull(backToIdle.previewDistanceTo(p2))
+    }
+
+    @Test
+    fun `clear removes all anchors and segments and resets to idle state`() {
+        val idle: MeasurementState = MeasurementState.Idle
+        assertFalse(idle.canClear)
+        assertEquals(MeasurementState.Idle, idle.clear())
+
+        val measuring = MeasurementState.Idle
+            .placeAnchor(Vector3D(0.0f, 0.0f, -1.0f))
+            .placeAnchor(Vector3D(0.3f, 0.4f, -1.0f))
+            .placeAnchor(Vector3D(0.3f, 0.4f, -1.3f))
+
+        assertTrue(measuring.canClear)
+
+        val cleared = measuring.clear()
+        assertEquals(MeasurementState.Idle, cleared)
+        assertTrue(cleared.anchors.isEmpty())
+        assertTrue(cleared.segments.isEmpty())
+        assertEquals(0.0f, cleared.totalDistance.inMeters, 1e-4f)
+        assertNull(cleared.latestAnchor)
+        assertFalse(cleared.isMeasuring)
+        assertFalse(cleared.canUndo)
+        assertFalse(cleared.canClear)
+        assertTrue(cleared.canPlaceAnchor)
+    }
 }

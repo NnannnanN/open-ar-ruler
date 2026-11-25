@@ -19,8 +19,6 @@ data class RulerUiState(
     val measurementState: MeasurementState = MeasurementState.Idle,
     val previewDistance: Distance? = measurementState.previewDistanceTo(currentHitPosition),
     val displayedDistance: Distance = measurementState.totalDistanceWithPreview(currentHitPosition),
-    val canUndo: Boolean = false,
-    val canReset: Boolean = false,
 ) {
     val anchors: List<Anchor>
         get() = measurementState.anchors
@@ -36,6 +34,12 @@ data class RulerUiState(
 
     val canPlaceAnchor: Boolean
         get() = hasValidHit && measurementState.canPlaceAnchor
+
+    val canUndo: Boolean
+        get() = measurementState.canUndo
+
+    val canClear: Boolean
+        get() = measurementState.canClear
 
     /**
      * Whether plane scan guidance should be shown to user.
