@@ -35,7 +35,7 @@ class ArCoreSessionAdapter(
         }
     }
 
-    override fun projectToScreen(position: Vector3D, viewportWidth: Int, viewportHeight: Int): ScreenPosition? {
+    override fun projectToScreen(position: Vector3D, viewport: ViewportSize): ScreenPosition? {
         // Will be wired to ARCore Camera View/Projection matrix in hardware builds per ADR-0001
         return null
     }

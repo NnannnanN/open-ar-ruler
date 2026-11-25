@@ -6,13 +6,16 @@ import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -102,7 +105,12 @@ class RulerViewModelTest {
     }
 
     @Test
-    fun onPlaceAnchor_whenNoValidHit_doesNothing() = runTest {
+    fun onPlaceAnchor_whenNoValidHit_doesNothingAndEmitsNoEvent() = runTest {
+        val events = mutableListOf<Unit>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.anchorPlacedEvents.collect { events.add(it) }
+        }
+
         viewModel.onCameraPermissionResult(granted = true)
         fakeArPort.emitTrackingState(TrackingState.SEARCHING)
         testDispatcher.scheduler.advanceUntilIdle()
@@ -112,10 +120,17 @@ class RulerViewModelTest {
 
         assertTrue(viewModel.uiState.value.anchors.isEmpty())
         assertFalse(viewModel.uiState.value.isMeasuring)
+        assertTrue(events.isEmpty())
+        collectJob.cancel()
     }
 
     @Test
-    fun onPlaceAnchor_firstTap_placesStartAnchorAndEntersMeasuringState() = runTest {
+    fun onPlaceAnchor_firstTap_placesStartAnchorAndEmitsEvent() = runTest {
+        val events = mutableListOf<Unit>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.anchorPlacedEvents.collect { events.add(it) }
+        }
+
         viewModel.onCameraPermissionResult(granted = true)
         fakeArPort.emitTrackingState(TrackingState.READY)
         fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
@@ -128,13 +143,12 @@ class RulerViewModelTest {
         assertEquals(1, state.anchors.size)
         assertEquals(Vector3D(0f, 0f, -1f), state.anchors.first().position)
         assertTrue(state.isMeasuring)
-        assertTrue(state.canUndo)
-        assertTrue(state.canReset)
-        assertEquals(1, state.anchorPlacementCount)
+        assertEquals(1, events.size)
+        collectJob.cancel()
     }
 
     @Test
-    fun movingCamera_whileMeasuring_updatesPreviewDistanceDynamically() = runTest {
+    fun movingReticle_whileMeasuring_updatesPreviewDistanceAndClearsOnHitLoss() = runTest {
         viewModel.onCameraPermissionResult(granted = true)
         fakeArPort.emitTrackingState(TrackingState.READY)
         fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
@@ -143,31 +157,46 @@ class RulerViewModelTest {
         viewModel.onPlaceAnchor()
         testDispatcher.scheduler.advanceUntilIdle()
 
-        // Move camera to a point 50 cm away: dx=0.3, dy=0.4, dz=0 -> distance = 0.5m
+        // Move reticle to a Detected Plane position 50 cm away: dx=0.3, dy=0.4, dz=0 -> distance = 0.5m
         fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f)))
         testDispatcher.scheduler.advanceUntilIdle()
 
-        val state = viewModel.uiState.value
-        assertEquals(50.0f, state.previewDistance.inCentimeters, 1e-4f)
-        assertEquals("50.0 cm", state.previewDistanceText)
+        val measuringState = viewModel.uiState.value
+        assertEquals(50.0f, measuringState.previewDistance!!.inCentimeters, 1e-4f)
+        assertEquals("50.0 cm", measuringState.previewDistanceText)
+        assertEquals("50.0 cm", measuringState.displayedDistanceText)
+
+        // Losing valid Detected Plane hit clears unconfirmed Preview Segment distance
+        fakeArPort.emitHitResult(null)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val offPlaneState = viewModel.uiState.value
+        assertTrue(offPlaneState.isMeasuring)
+        assertNull(offPlaneState.previewDistance)
+        assertNull(offPlaneState.previewDistanceText)
     }
 
     @Test
-    fun onPlaceAnchor_secondTap_confirmsRulerSegmentAndFinalizesMeasurement() = runTest {
+    fun onPlaceAnchor_secondTap_confirmsRulerSegmentClearsPreviewAndEmitsSecondEvent() = runTest {
+        val events = mutableListOf<Unit>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.anchorPlacedEvents.collect { events.add(it) }
+        }
+
         viewModel.onCameraPermissionResult(granted = true)
         fakeArPort.emitTrackingState(TrackingState.READY)
         fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
         testDispatcher.scheduler.advanceUntilIdle()
 
-        // 1st anchor
+        // Start anchor
         viewModel.onPlaceAnchor()
         testDispatcher.scheduler.advanceUntilIdle()
 
-        // Move to 2nd point (50cm away)
+        // Move reticle to end anchor position (50cm away)
         fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f)))
         testDispatcher.scheduler.advanceUntilIdle()
 
-        // 2nd anchor
+        // End anchor
         viewModel.onPlaceAnchor()
         testDispatcher.scheduler.advanceUntilIdle()
 
@@ -175,68 +204,17 @@ class RulerViewModelTest {
         assertEquals(2, state.anchors.size)
         assertEquals(1, state.rulerSegments.size)
         assertEquals(50.0f, state.rulerSegments.first().distance.inCentimeters, 1e-4f)
-        assertEquals("50.0 cm", state.previewDistanceText)
+        assertNull(state.previewDistance)
+        assertNull(state.previewDistanceText)
+        assertEquals("50.0 cm", state.displayedDistanceText)
         assertFalse(state.isMeasuring)
         assertFalse(state.canPlaceAnchor)
-        assertEquals(2, state.anchorPlacementCount)
-    }
+        assertEquals(2, events.size)
 
-    @Test
-    fun onUndo_revertsToPreviousAnchorState() = runTest {
-        viewModel.onCameraPermissionResult(granted = true)
-        fakeArPort.emitTrackingState(TrackingState.READY)
-        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
+        // Extra tap after completion does not emit another event
+        viewModel.onPlaceAnchor()
         testDispatcher.scheduler.advanceUntilIdle()
-
-        viewModel.onPlaceAnchor() // 1st
-        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f)))
-        testDispatcher.scheduler.advanceUntilIdle()
-        viewModel.onPlaceAnchor() // 2nd
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        assertEquals(2, viewModel.uiState.value.anchors.size)
-
-        // Undo 2nd anchor
-        viewModel.onUndo()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        val undo1State = viewModel.uiState.value
-        assertEquals(1, undo1State.anchors.size)
-        assertTrue(undo1State.rulerSegments.isEmpty())
-        assertTrue(undo1State.isMeasuring)
-        assertTrue(undo1State.canPlaceAnchor)
-
-        // Undo 1st anchor
-        viewModel.onUndo()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        val undo2State = viewModel.uiState.value
-        assertTrue(undo2State.anchors.isEmpty())
-        assertFalse(undo2State.isMeasuring)
-        assertFalse(undo2State.canUndo)
-    }
-
-    @Test
-    fun onReset_clearsAllAnchorsAndSegments() = runTest {
-        viewModel.onCameraPermissionResult(granted = true)
-        fakeArPort.emitTrackingState(TrackingState.READY)
-        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        viewModel.onPlaceAnchor() // 1st
-        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f)))
-        testDispatcher.scheduler.advanceUntilIdle()
-        viewModel.onPlaceAnchor() // 2nd
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        viewModel.onReset()
-        testDispatcher.scheduler.advanceUntilIdle()
-
-        val state = viewModel.uiState.value
-        assertTrue(state.anchors.isEmpty())
-        assertTrue(state.rulerSegments.isEmpty())
-        assertFalse(state.isMeasuring)
-        assertFalse(state.canUndo)
-        assertFalse(state.canReset)
+        assertEquals(2, events.size)
+        collectJob.cancel()
     }
 }

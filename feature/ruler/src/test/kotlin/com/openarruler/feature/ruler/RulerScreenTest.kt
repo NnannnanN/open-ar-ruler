@@ -1,6 +1,13 @@
 package com.openarruler.feature.ruler
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -15,11 +22,13 @@ import com.openarruler.core.ar.HitResult
 import com.openarruler.core.ar.ScreenPosition
 import com.openarruler.core.domain.Anchor
 import com.openarruler.core.domain.Distance
+import com.openarruler.core.domain.MeasurementState
 import com.openarruler.core.domain.RulerSegment
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
 import com.openarruler.feature.ruler.ui.CameraPermissionContent
 import com.openarruler.feature.ruler.ui.RulerMeasurementContent
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -160,17 +169,14 @@ class RulerScreenTest {
             hasCameraPermission = true,
             hasValidHit = true,
             trackingState = TrackingState.READY,
-            anchors = listOf(startAnchor),
-            isMeasuring = true,
+            measurementState = MeasurementState.Measuring(startAnchor),
             previewDistance = Distance.fromCentimeters(35.0f),
-            canUndo = true,
-            canReset = true,
         )
 
         composeTestRule.setContent {
             RulerMeasurementContent(
                 uiState = state,
-                projectToScreen = { _, _, _ -> ScreenPosition(200f, 400f) },
+                projectToScreen = { _, _ -> ScreenPosition(200f, 400f) },
             )
         }
 
@@ -179,8 +185,29 @@ class RulerScreenTest {
         composeTestRule.onNodeWithTag("preview_distance_label").assertIsDisplayed()
         composeTestRule.onNodeWithTag("distance_card").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("35.0 cm").assertCountEquals(2)
-        composeTestRule.onNodeWithTag("button_undo").assertIsEnabled()
-        composeTestRule.onNodeWithTag("button_reset").assertIsEnabled()
+    }
+
+    @Test
+    fun whenMeasuringWithoutValidPlaneHit_previewSegmentIsNotDisplayed() {
+        val startAnchor = Anchor("anchor-1", Vector3D(0f, 0f, -1f))
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            hasValidHit = false,
+            trackingState = TrackingState.READY,
+            measurementState = MeasurementState.Measuring(startAnchor),
+            previewDistance = null,
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(
+                uiState = state,
+                projectToScreen = { _, _ -> ScreenPosition(200f, 400f) },
+            )
+        }
+
+        composeTestRule.onNodeWithTag("anchor_anchor-1").assertExists()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("preview_distance_label").assertDoesNotExist()
     }
 
     @Test
@@ -192,18 +219,14 @@ class RulerScreenTest {
             hasCameraPermission = true,
             hasValidHit = true,
             trackingState = TrackingState.READY,
-            anchors = listOf(start, end),
-            rulerSegments = listOf(segment),
-            previewDistance = segment.distance,
-            isMeasuring = false,
-            canUndo = true,
-            canReset = true,
+            measurementState = MeasurementState.Completed(segment),
+            previewDistance = null,
         )
 
         composeTestRule.setContent {
             RulerMeasurementContent(
                 uiState = state,
-                projectToScreen = { pos, _, _ ->
+                projectToScreen = { pos, _ ->
                     if (pos == start.position) ScreenPosition(100f, 200f) else ScreenPosition(300f, 400f)
                 },
             )
@@ -211,14 +234,70 @@ class RulerScreenTest {
 
         composeTestRule.onNodeWithTag("ruler_segment_canvas").assertExists()
         composeTestRule.onNodeWithTag("segment_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
         composeTestRule.onNodeWithTag("distance_card").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("50.0 cm").assertCountEquals(2)
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
-        composeTestRule.onNodeWithTag("button_undo").assertIsEnabled()
-        composeTestRule.onNodeWithTag("button_reset").assertIsEnabled()
     }
 
     @Test
-    fun headless_twoPointMeasurement_fullFlow_verifiesStateTransitionsAndUi() {
+    fun whenAnchorPlaced_triggersHapticsAndReticleAnimation_andDoesNotReplayOnRecomposition() {
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(arSessionPort = fakeArPort)
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f), isPlaneTracked = true))
+
+        val hapticCalls = mutableListOf<HapticFeedbackType>()
+        val recordingHaptics = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                hapticCalls.add(hapticFeedbackType)
+            }
+        }
+        var showMeasurement by mutableStateOf(true)
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides recordingHaptics) {
+                if (showMeasurement) {
+                    val uiState = viewModel.uiState.collectAsState().value
+                    RulerMeasurementContent(
+                        uiState = uiState,
+                        anchorPlacedEvents = viewModel.anchorPlacedEvents,
+                        onPlaceAnchor = viewModel::onPlaceAnchor,
+                        projectToScreen = viewModel::projectToScreen,
+                    )
+                }
+            }
+        }
+
+        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("reticle_placement_animation").assertDoesNotExist()
+
+        // Place start anchor -> triggers haptics and reticle placement pulse animation
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.mainClock.advanceTimeBy(50L)
+
+        assertEquals(listOf(HapticFeedbackType.LongPress), hapticCalls)
+        composeTestRule.onNodeWithTag("reticle_placement_animation").assertExists()
+
+        // Animation completes after 350ms
+        composeTestRule.mainClock.advanceTimeBy(400L)
+        composeTestRule.onNodeWithTag("reticle_placement_animation").assertDoesNotExist()
+
+        // Re-entering composition must not replay haptics or pulse animation
+        showMeasurement = false
+        composeTestRule.mainClock.advanceTimeByFrame()
+        showMeasurement = true
+        composeTestRule.mainClock.advanceTimeBy(50L)
+
+        assertEquals(1, hapticCalls.size)
+        composeTestRule.onNodeWithTag("reticle_placement_animation").assertDoesNotExist()
+    }
+
+    @Test
+    fun headless_twoAnchorMeasurement_fullFlow_verifiesStateTransitionsAndUi() {
         val fakeArPort = FakeArSessionPort()
         val viewModel = RulerViewModel(arSessionPort = fakeArPort)
         viewModel.onCameraPermissionResult(granted = true)
@@ -227,18 +306,26 @@ class RulerScreenTest {
         fakeArPort.setScreenProjection(Vector3D(0.3f, 0.4f, -1f), ScreenPosition(250f, 300f))
         fakeArPort.setScreenProjection(Vector3D(0.15f, 0.2f, -1f), ScreenPosition(200f, 250f))
 
-        composeTestRule.setContent {
-            val uiState = viewModel.uiState.collectAsState().value
-            RulerMeasurementContent(
-                uiState = uiState,
-                onPlaceAnchor = viewModel::onPlaceAnchor,
-                onUndo = viewModel::onUndo,
-                onReset = viewModel::onReset,
-                projectToScreen = viewModel::projectToScreen,
-            )
+        val hapticCalls = mutableListOf<HapticFeedbackType>()
+        val recordingHaptics = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                hapticCalls.add(hapticFeedbackType)
+            }
         }
 
-        // 1. Aim at plane with valid hit
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides recordingHaptics) {
+                val uiState = viewModel.uiState.collectAsState().value
+                RulerMeasurementContent(
+                    uiState = uiState,
+                    anchorPlacedEvents = viewModel.anchorPlacedEvents,
+                    onPlaceAnchor = viewModel::onPlaceAnchor,
+                    projectToScreen = viewModel::projectToScreen,
+                )
+            }
+        }
+
+        // 1. Aim at Detected Plane with valid hit
         fakeArPort.emitTrackingState(TrackingState.READY)
         fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f), isPlaneTracked = true))
         composeTestRule.waitForIdle()
@@ -250,31 +337,35 @@ class RulerScreenTest {
         composeTestRule.onNodeWithTag("button_place_anchor").performClick()
         composeTestRule.waitForIdle()
 
+        assertEquals(1, hapticCalls.size)
         composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
         composeTestRule.onNodeWithTag("preview_distance_label").assertIsDisplayed()
         composeTestRule.onNodeWithTag("anchor_anchor-1").assertExists()
-        composeTestRule.onNodeWithTag("button_undo").assertIsEnabled()
 
-        // 3. Move camera to second point (50 cm away)
+        // 3. Move reticle to end anchor position (50 cm away)
         fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f), isPlaneTracked = true))
         composeTestRule.waitForIdle()
 
         composeTestRule.onAllNodesWithText("50.0 cm").assertCountEquals(2)
 
-        // 4. Place end anchor to finalize segment
+        // 4. Losing valid Detected Plane hit hides Preview Segment while retaining start anchor
+        fakeArPort.emitHitResult(null)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("anchor_anchor-1").assertExists()
+
+        // 5. Re-acquire valid hit and place end anchor to confirm Ruler Segment
+        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f), isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("button_place_anchor").performClick()
         composeTestRule.waitForIdle()
 
+        assertEquals(2, hapticCalls.size)
         composeTestRule.onNodeWithTag("ruler_segment_canvas").assertExists()
         composeTestRule.onNodeWithTag("segment_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
-
-        // 5. Undo reverts back to measuring preview
-        composeTestRule.onNodeWithTag("button_undo").performClick()
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
-        composeTestRule.onNodeWithTag("ruler_segment_canvas").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
     }
 }

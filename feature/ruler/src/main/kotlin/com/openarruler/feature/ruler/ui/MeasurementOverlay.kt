@@ -19,50 +19,55 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openarruler.core.ar.ScreenPosition
+import com.openarruler.core.ar.ViewportSize
 import com.openarruler.core.domain.Vector3D
+import com.openarruler.feature.ruler.DistanceFormatter
 import com.openarruler.feature.ruler.RulerUiState
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Overlay rendering preview segment line, confirmed ruler segment lines,
- * anchor positions, and distance labels.
+ * Overlay rendering Preview Segment, confirmed Ruler Segments,
+ * Anchor positions, and distance labels.
  * Aligned with GLOSSARY.md Ruler Segment and Preview Segment definitions.
  */
 @Composable
 fun MeasurementOverlay(
     uiState: RulerUiState,
-    projectToScreen: (Vector3D, Int, Int) -> ScreenPosition?,
+    projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition?,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val density = LocalDensity.current
-        val widthPx = with(density) { maxWidth.toPx() }.toInt().coerceAtLeast(1)
-        val heightPx = with(density) { maxHeight.toPx() }.toInt().coerceAtLeast(1)
-        val reticleCenter = Offset(widthPx / 2f, heightPx / 2f)
+        val viewport = ViewportSize(
+            width = with(density) { maxWidth.toPx() }.toInt().coerceAtLeast(1),
+            height = with(density) { maxHeight.toPx() }.toInt().coerceAtLeast(1),
+        )
+        val reticleCenter = Offset(viewport.width / 2f, viewport.height / 2f)
 
         // 1. Confirmed Ruler Segments
         for (segment in uiState.rulerSegments) {
-            val startScreen = projectToScreen(segment.start.position, widthPx, heightPx)
-            val endScreen = projectToScreen(segment.end.position, widthPx, heightPx)
+            val startScreen = projectToScreen(segment.start.position, viewport)
+            val endScreen = projectToScreen(segment.end.position, viewport)
 
             if (startScreen != null && endScreen != null) {
                 val startOffset = Offset(startScreen.x, startScreen.y)
                 val endOffset = Offset(endScreen.x, endScreen.y)
 
                 Canvas(modifier = Modifier.fillMaxSize().testTag("ruler_segment_canvas")) {
-                    // Confirmed 3D line
+                    // Confirmed Ruler Segment
                     drawLine(
                         color = Color(0xFF00E5FF),
                         start = startOffset,
                         end = endOffset,
                         strokeWidth = 4.dp.toPx(),
                     )
-                    // Endpoints
+                    // Anchor endpoints
                     drawAnchorEndpoint(
                         center = startOffset,
                         outerRadius = 8.dp.toPx(),
@@ -77,48 +82,38 @@ fun MeasurementOverlay(
                     )
                 }
 
-                // Fixed Distance Label at segment midpoint (using 3D domain midpoint with 2D fallback)
-                val midScreen = projectToScreen(segment.midpoint, widthPx, heightPx)
+                // Fixed distance label at Ruler Segment midpoint (using 3D domain midpoint with 2D fallback)
+                val midScreen = projectToScreen(segment.midpoint, viewport)
                     ?: ScreenPosition((startScreen.x + endScreen.x) / 2f, (startScreen.y + endScreen.y) / 2f)
-                val midX = midScreen.x
-                val midY = midScreen.y
-                val labelText = String.format(Locale.US, "%.1f cm", segment.distance.inCentimeters)
 
-                Box(
-                    modifier = Modifier.offset {
-                        IntOffset(
-                            x = (midX - 40.dp.toPx()).roundToInt(),
-                            y = (midY - 16.dp.toPx()).roundToInt(),
-                        )
-                    },
-                ) {
-                    Card(
-                        shape = RoundedCornerShape(8.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xCC000000)),
-                        modifier = Modifier.testTag("segment_distance_label"),
-                    ) {
-                        Text(
-                            text = labelText,
-                            color = Color(0xFF00E5FF),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                }
+                DistanceLabelBadge(
+                    text = DistanceFormatter.format(segment.distance),
+                    centerX = midScreen.x,
+                    centerY = midScreen.y,
+                    halfWidthOffset = 40.dp,
+                    halfHeightOffset = 16.dp,
+                    cornerRadius = 8.dp,
+                    textColor = Color(0xFF00E5FF),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    horizontalPadding = 8.dp,
+                    verticalPadding = 4.dp,
+                    testTag = "segment_distance_label",
+                )
             }
         }
 
-        // 2. Real-time Preview Segment (when measuring and 1 anchor exists)
-        if (uiState.isMeasuring && uiState.anchors.isNotEmpty()) {
+        // 2. Real-time Preview Segment (only when measuring and reticle has a valid Detected Plane hit)
+        val previewDistanceText = uiState.previewDistanceText
+        if (uiState.isMeasuring && uiState.hasValidHit && previewDistanceText != null && uiState.anchors.isNotEmpty()) {
             val startAnchor = uiState.anchors.first()
-            val startScreen = projectToScreen(startAnchor.position, widthPx, heightPx)
+            val startScreen = projectToScreen(startAnchor.position, viewport)
 
             if (startScreen != null) {
                 val startOffset = Offset(startScreen.x, startScreen.y)
 
                 Canvas(modifier = Modifier.fillMaxSize().testTag("preview_segment_canvas")) {
-                    // Preview line from start anchor to reticle center
+                    // Preview Segment from start anchor to reticle center
                     drawLine(
                         color = Color(0xFFFFD600),
                         start = startOffset,
@@ -135,37 +130,27 @@ fun MeasurementOverlay(
                     )
                 }
 
-                // Dynamic Distance Label floating along the preview segment
-                val previewMidX = (startScreen.x + reticleCenter.x) / 2f
-                val previewMidY = (startScreen.y + reticleCenter.y) / 2f
-                Box(
-                    modifier = Modifier.offset {
-                        IntOffset(
-                            x = (previewMidX - 36.dp.toPx()).roundToInt(),
-                            y = (previewMidY - 14.dp.toPx()).roundToInt(),
-                        )
-                    },
-                ) {
-                    Card(
-                        shape = RoundedCornerShape(6.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xCC000000)),
-                        modifier = Modifier.testTag("preview_distance_label"),
-                    ) {
-                        Text(
-                            text = uiState.previewDistanceText,
-                            color = Color(0xFFFFD600),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                    }
-                }
+                // Dynamic distance label floating along the Preview Segment
+                DistanceLabelBadge(
+                    text = previewDistanceText,
+                    centerX = (startScreen.x + reticleCenter.x) / 2f,
+                    centerY = (startScreen.y + reticleCenter.y) / 2f,
+                    halfWidthOffset = 36.dp,
+                    halfHeightOffset = 14.dp,
+                    cornerRadius = 6.dp,
+                    textColor = Color(0xFFFFD600),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    horizontalPadding = 6.dp,
+                    verticalPadding = 2.dp,
+                    testTag = "preview_distance_label",
+                )
             }
         }
 
-        // 3. Render individual anchors for test tag visibility
+        // 3. Render individual Anchor nodes for test tag visibility
         for (anchor in uiState.anchors) {
-            val screenPos = projectToScreen(anchor.position, widthPx, heightPx)
+            val screenPos = projectToScreen(anchor.position, viewport)
             if (screenPos != null) {
                 Box(
                     modifier = Modifier
@@ -178,6 +163,45 @@ fun MeasurementOverlay(
                         .testTag("anchor_${anchor.id}"),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun DistanceLabelBadge(
+    text: String,
+    centerX: Float,
+    centerY: Float,
+    halfWidthOffset: Dp,
+    halfHeightOffset: Dp,
+    cornerRadius: Dp,
+    textColor: Color,
+    fontSize: TextUnit,
+    fontWeight: FontWeight,
+    horizontalPadding: Dp,
+    verticalPadding: Dp,
+    testTag: String,
+) {
+    Box(
+        modifier = Modifier.offset {
+            IntOffset(
+                x = (centerX - halfWidthOffset.toPx()).roundToInt(),
+                y = (centerY - halfHeightOffset.toPx()).roundToInt(),
+            )
+        },
+    ) {
+        Card(
+            shape = RoundedCornerShape(cornerRadius),
+            colors = CardDefaults.cardColors(containerColor = Color(0xCC000000)),
+            modifier = Modifier.testTag(testTag),
+        ) {
+            Text(
+                text = text,
+                color = textColor,
+                fontSize = fontSize,
+                fontWeight = fontWeight,
+                modifier = Modifier.padding(horizontal = horizontalPadding, vertical = verticalPadding),
+            )
         }
     }
 }

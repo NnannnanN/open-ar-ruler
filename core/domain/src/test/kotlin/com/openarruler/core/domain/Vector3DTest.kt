@@ -29,4 +29,12 @@ class Vector3DTest {
         assertEquals(Vector3D(5.0f, 7.0f, 9.0f), sum)
         assertEquals(Vector3D(3.0f, 3.0f, 3.0f), diff)
     }
+
+    @Test
+    fun `computes 3D midpoint correctly`() {
+        val a = Vector3D(1.0f, 2.0f, 3.0f)
+        val b = Vector3D(3.0f, 6.0f, 5.0f)
+
+        assertEquals(Vector3D(2.0f, 4.0f, 4.0f), a.midpointTo(b))
+    }
 }

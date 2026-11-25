@@ -39,12 +39,12 @@ class FakeArSessionPort : ArSessionPort {
         return result
     }
 
-    override fun projectToScreen(position: Vector3D, viewportWidth: Int, viewportHeight: Int): ScreenPosition? {
+    override fun projectToScreen(position: Vector3D, viewport: ViewportSize): ScreenPosition? {
         val mapped = projectionMap[position]
         if (mapped != null) return mapped
         val currentHit = _currentHitResult.value
         if (currentHit != null && currentHit.hitPosition == position) {
-            return ScreenPosition(viewportWidth / 2f, viewportHeight / 2f)
+            return ScreenPosition(viewport.width / 2f, viewport.height / 2f)
         }
         return null
     }

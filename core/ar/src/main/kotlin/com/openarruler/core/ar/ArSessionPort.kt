@@ -13,7 +13,7 @@ interface ArSessionPort {
     val currentHitResult: StateFlow<HitResult?>
 
     fun hitTest(x: Float, y: Float): HitResult?
-    fun projectToScreen(position: Vector3D, viewportWidth: Int, viewportHeight: Int): ScreenPosition?
+    fun projectToScreen(position: Vector3D, viewport: ViewportSize): ScreenPosition?
     fun resume()
     fun pause()
     fun destroy()

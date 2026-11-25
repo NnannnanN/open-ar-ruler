@@ -18,10 +18,5 @@ data class RulerSegment(
     val end: Anchor,
 ) {
     val distance: Distance get() = Distance.fromMeters(start.position.distanceTo(end.position))
-    val midpoint: Vector3D
-        get() = Vector3D(
-            x = (start.position.x + end.position.x) / 2f,
-            y = (start.position.y + end.position.y) / 2f,
-            z = (start.position.z + end.position.z) / 2f,
-        )
+    val midpoint: Vector3D get() = start.position.midpointTo(end.position)
 }

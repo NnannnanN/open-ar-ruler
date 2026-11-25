@@ -2,30 +2,36 @@ package com.openarruler.feature.ruler
 
 import com.openarruler.core.domain.Anchor
 import com.openarruler.core.domain.Distance
+import com.openarruler.core.domain.MeasurementState
 import com.openarruler.core.domain.RulerSegment
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
-import java.util.Locale
 
 /**
  * UI State for the AR Ruler screen.
- * Employs domain Distance type per ADR-0005.
+ * Employs domain MeasurementState and Distance types per ADR-0002 and ADR-0005.
  */
 data class RulerUiState(
     val hasCameraPermission: Boolean = false,
     val trackingState: TrackingState = TrackingState.UNINITIALIZED,
     val hasValidHit: Boolean = false,
     val currentHitPosition: Vector3D? = null,
-    val anchors: List<Anchor> = emptyList(),
-    val rulerSegments: List<RulerSegment> = emptyList(),
-    val previewDistance: Distance = Distance.ZERO,
-    val isMeasuring: Boolean = false,
+    val measurementState: MeasurementState = MeasurementState.Idle,
+    val previewDistance: Distance? = null,
     val canUndo: Boolean = false,
     val canReset: Boolean = false,
-    val anchorPlacementCount: Int = 0,
 ) {
+    val anchors: List<Anchor>
+        get() = measurementState.anchors
+
+    val rulerSegments: List<RulerSegment>
+        get() = measurementState.segments
+
+    val isMeasuring: Boolean
+        get() = measurementState.isMeasuring
+
     val canPlaceAnchor: Boolean
-        get() = hasValidHit && anchors.size < 2
+        get() = hasValidHit && measurementState.canPlaceAnchor
 
     /**
      * Whether plane scan guidance should be shown to user.
@@ -35,9 +41,18 @@ data class RulerUiState(
         get() = hasCameraPermission && !hasValidHit
 
     /**
-     * Localized numeric display for preview distance.
-     * Fixed dot separator isolated to UI layer per ADR-0005.
+     * Distance shown in the primary measurement card:
+     * confirmed Ruler Segment distance if present, otherwise active Preview Segment distance, else zero.
      */
-    val previewDistanceText: String
-        get() = String.format(Locale.US, "%.1f cm", previewDistance.inCentimeters)
+    val displayedDistance: Distance
+        get() = rulerSegments.firstOrNull()?.distance ?: previewDistance ?: Distance.ZERO
+
+    val displayedDistanceText: String
+        get() = DistanceFormatter.format(displayedDistance)
+
+    /**
+     * Formatted unconfirmed Preview Segment distance, or null when no valid preview is active.
+     */
+    val previewDistanceText: String?
+        get() = previewDistance?.let(DistanceFormatter::format)
 }

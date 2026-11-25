@@ -51,11 +51,14 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.openarruler.core.ar.ScreenPosition
+import com.openarruler.core.ar.ViewportSize
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
 import com.openarruler.feature.ruler.R
 import com.openarruler.feature.ruler.RulerUiState
 import com.openarruler.feature.ruler.RulerViewModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 @Composable
 fun RulerScreen(
@@ -100,9 +103,8 @@ fun RulerScreen(
         } else {
             RulerMeasurementContent(
                 uiState = uiState,
+                anchorPlacedEvents = viewModel.anchorPlacedEvents,
                 onPlaceAnchor = viewModel::onPlaceAnchor,
-                onUndo = viewModel::onUndo,
-                onReset = viewModel::onReset,
                 projectToScreen = viewModel::projectToScreen,
             )
         }
@@ -156,21 +158,20 @@ fun CameraPermissionContent(
 @Composable
 fun RulerMeasurementContent(
     uiState: RulerUiState,
+    anchorPlacedEvents: Flow<Unit> = emptyFlow(),
     onPlaceAnchor: () -> Unit = {},
-    onUndo: () -> Unit = {},
-    onReset: () -> Unit = {},
-    projectToScreen: (Vector3D, Int, Int) -> ScreenPosition? = { _, _, _ -> null },
+    projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition? = { _, _ -> null },
     modifier: Modifier = Modifier,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
-    LaunchedEffect(uiState.anchorPlacementCount) {
-        if (uiState.anchorPlacementCount > 0) {
+    LaunchedEffect(anchorPlacedEvents) {
+        anchorPlacedEvents.collect {
             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
 
     Box(modifier = modifier.fillMaxSize().testTag("ruler_measurement_content")) {
-        // Measurement segments, preview lines, and distance labels
+        // Confirmed Ruler Segments, Preview Segment, and distance labels
         MeasurementOverlay(
             uiState = uiState,
             projectToScreen = projectToScreen,
@@ -179,7 +180,7 @@ fun RulerMeasurementContent(
         // Reticle fixed at center
         Reticle(
             hasValidHit = uiState.hasValidHit,
-            anchorPlacementCount = uiState.anchorPlacementCount,
+            anchorPlacedEvents = anchorPlacedEvents,
             modifier = Modifier.align(Alignment.Center),
         )
 
@@ -204,8 +205,6 @@ fun RulerMeasurementContent(
         BottomControlBar(
             uiState = uiState,
             onPlaceAnchor = onPlaceAnchor,
-            onUndo = onUndo,
-            onReset = onReset,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 32.dp, start = 16.dp, end = 16.dp),
@@ -289,8 +288,6 @@ fun TrackingStateBanner(
 fun BottomControlBar(
     uiState: RulerUiState,
     onPlaceAnchor: () -> Unit = {},
-    onUndo: () -> Unit = {},
-    onReset: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -304,7 +301,7 @@ fun BottomControlBar(
             modifier = Modifier.testTag("distance_card"),
         ) {
             Text(
-                text = uiState.previewDistanceText,
+                text = uiState.displayedDistanceText,
                 color = Color.White,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
@@ -321,7 +318,7 @@ fun BottomControlBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilledIconButton(
-                onClick = onUndo,
+                onClick = {},
                 enabled = uiState.canUndo,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0x88424242),
@@ -358,7 +355,7 @@ fun BottomControlBar(
             }
 
             FilledIconButton(
-                onClick = onReset,
+                onClick = {},
                 enabled = uiState.canReset,
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = Color(0x88424242),

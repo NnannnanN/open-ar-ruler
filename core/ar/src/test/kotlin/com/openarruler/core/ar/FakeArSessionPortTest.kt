@@ -105,8 +105,7 @@ class FakeArSessionPortTest {
 
         val projected = fakePort.projectToScreen(
             position = Vector3D(1.0f, 2.0f, -0.5f),
-            viewportWidth = 1080,
-            viewportHeight = 1920,
+            viewport = ViewportSize(width = 1080, height = 1920),
         )
 
         assertEquals(ScreenPosition(540f, 960f), projected)
@@ -120,10 +119,14 @@ class FakeArSessionPortTest {
 
         val projected = fakePort.projectToScreen(
             position = pos,
-            viewportWidth = 1080,
-            viewportHeight = 1920,
+            viewport = ViewportSize(width = 1080, height = 1920),
         )
 
         assertEquals(ScreenPosition(200f, 300f), projected)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun viewportSize_rejectsNonPositiveDimensions() {
+        ViewportSize(width = 0, height = 1920)
     }
 }
