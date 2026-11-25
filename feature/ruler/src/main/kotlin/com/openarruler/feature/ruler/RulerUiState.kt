@@ -3,13 +3,14 @@ package com.openarruler.feature.ruler
 import com.openarruler.core.domain.Anchor
 import com.openarruler.core.domain.Distance
 import com.openarruler.core.domain.MeasurementState
+import com.openarruler.core.domain.MeasurementUnit
 import com.openarruler.core.domain.RulerSegment
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
 
 /**
  * UI State for the AR Ruler screen.
- * Employs domain MeasurementState and Distance types per ADR-0002 and ADR-0005.
+ * Employs domain MeasurementState, MeasurementUnit, and Distance types per ADR-0002 and ADR-0005.
  */
 data class RulerUiState(
     val hasCameraPermission: Boolean = false,
@@ -17,6 +18,7 @@ data class RulerUiState(
     val hasValidHit: Boolean = false,
     val currentHitPosition: Vector3D? = null,
     val measurementState: MeasurementState = MeasurementState.Idle,
+    val measurementUnit: MeasurementUnit = MeasurementUnit.METRIC,
     val previewDistance: Distance? = measurementState.previewDistanceTo(currentHitPosition),
     val displayedDistance: Distance = measurementState.totalDistanceWithPreview(currentHitPosition),
 ) {
@@ -55,11 +57,11 @@ data class RulerUiState(
         get() = measurementState.totalDistance
 
     val displayedDistanceText: String
-        get() = DistanceFormatter.format(displayedDistance)
+        get() = DistanceFormatter.format(displayedDistance, measurementUnit)
 
     /**
      * Formatted unconfirmed Preview Segment distance, or null when no valid preview is active.
      */
     val previewDistanceText: String?
-        get() = previewDistance?.let(DistanceFormatter::format)
+        get() = previewDistance?.let { DistanceFormatter.format(it, measurementUnit) }
 }

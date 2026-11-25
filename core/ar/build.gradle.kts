@@ -26,6 +26,7 @@ android {
         warningsAsErrors = false
         abortOnError = true
         fatal.add("MissingTranslation")
+        fatal.add("ExtraTranslation")
     }
 }
 

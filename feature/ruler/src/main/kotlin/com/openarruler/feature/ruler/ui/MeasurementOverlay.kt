@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -62,7 +63,7 @@ fun MeasurementOverlay(
                     startOffset = Offset(startScreen.x, startScreen.y),
                     endOffset = Offset(endScreen.x, endScreen.y),
                     midpointScreen = midScreen,
-                    distanceText = DistanceFormatter.format(segment.distance),
+                    distanceText = DistanceFormatter.format(segment.distance, uiState.measurementUnit),
                 )
             } else {
                 null
@@ -203,7 +204,9 @@ private fun DistanceLabelBadge(
         Card(
             shape = RoundedCornerShape(cornerRadius),
             colors = CardDefaults.cardColors(containerColor = Color(0xCC000000)),
-            modifier = Modifier.testTag(testTag),
+            modifier = Modifier
+                .semantics(mergeDescendants = true) {}
+                .testTag(testTag),
         ) {
             Text(
                 text = text,

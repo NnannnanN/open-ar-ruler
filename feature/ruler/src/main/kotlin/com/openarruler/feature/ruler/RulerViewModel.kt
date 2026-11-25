@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.openarruler.core.ar.ArSessionPort
 import com.openarruler.core.ar.ScreenPosition
 import com.openarruler.core.ar.ViewportSize
+import com.openarruler.core.domain.InMemoryMeasurementUnitRepository
 import com.openarruler.core.domain.MeasurementState
+import com.openarruler.core.domain.MeasurementUnit
+import com.openarruler.core.domain.MeasurementUnitRepository
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -17,6 +20,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 
 /**
  * ViewModel managing the Ruler feature state.
@@ -24,10 +28,16 @@ import kotlinx.coroutines.flow.update
  */
 class RulerViewModel(
     private val arSessionPort: ArSessionPort,
+    private val unitRepository: MeasurementUnitRepository = InMemoryMeasurementUnitRepository(),
+    defaultCountryCode: String = "",
 ) : ViewModel() {
+
+    private val initialMeasurementUnit: MeasurementUnit =
+        unitRepository.loadSavedUnit() ?: MeasurementUnit.defaultForCountryCode(defaultCountryCode)
 
     private val isCameraPermissionGranted = MutableStateFlow(false)
     private val measurementState = MutableStateFlow<MeasurementState>(MeasurementState.Idle)
+    private val measurementUnit = MutableStateFlow(initialMeasurementUnit)
 
     private val _anchorPlacedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val anchorPlacedEvents: SharedFlow<Unit> = _anchorPlacedEvents.asSharedFlow()
@@ -37,7 +47,8 @@ class RulerViewModel(
         arSessionPort.trackingState,
         arSessionPort.currentHitResult,
         measurementState,
-    ) { hasPermission, trackingState, hitResult, measurement ->
+        measurementUnit,
+    ) { hasPermission, trackingState, hitResult, measurement, unit ->
         val hasValidHit = hasPermission &&
             trackingState == TrackingState.READY &&
             hitResult != null &&
@@ -52,6 +63,7 @@ class RulerViewModel(
             hasValidHit = hasValidHit,
             currentHitPosition = currentHitPosition,
             measurementState = measurement,
+            measurementUnit = unit,
             previewDistance = previewDistance,
             displayedDistance = displayedDistance,
         )
@@ -62,6 +74,7 @@ class RulerViewModel(
             hasCameraPermission = false,
             trackingState = arSessionPort.trackingState.value,
             hasValidHit = false,
+            measurementUnit = initialMeasurementUnit,
         ),
     )
 
@@ -83,6 +96,11 @@ class RulerViewModel(
 
     fun onClear() {
         measurementState.update { it.clear() }
+    }
+
+    fun onToggleMeasurementUnit() {
+        val nextUnit = measurementUnit.updateAndGet { it.toggle() }
+        unitRepository.saveUnit(nextUnit)
     }
 
     fun projectToScreen(position: Vector3D, viewport: ViewportSize): ScreenPosition? =

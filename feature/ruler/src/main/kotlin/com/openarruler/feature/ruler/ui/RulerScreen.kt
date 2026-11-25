@@ -21,8 +21,10 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledIconButton
@@ -44,6 +46,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,8 +57,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.openarruler.core.ar.ScreenPosition
 import com.openarruler.core.ar.ViewportSize
+import com.openarruler.core.domain.MeasurementUnit
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
+import com.openarruler.feature.ruler.LanguageSettingsNavigator
 import com.openarruler.feature.ruler.R
 import com.openarruler.feature.ruler.RulerUiState
 import com.openarruler.feature.ruler.RulerViewModel
@@ -64,10 +70,14 @@ import kotlinx.coroutines.flow.emptyFlow
 @Composable
 fun RulerScreen(
     viewModel: RulerViewModel,
+    onOpenLanguageSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val openLanguageSettings = onOpenLanguageSettings ?: {
+        LanguageSettingsNavigator.openLanguageSettings(context)
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -100,6 +110,7 @@ fun RulerScreen(
                 onRequestPermission = {
                     permissionLauncher.launch(Manifest.permission.CAMERA)
                 },
+                onOpenLanguageSettings = openLanguageSettings,
             )
         } else {
             RulerMeasurementContent(
@@ -108,6 +119,8 @@ fun RulerScreen(
                 onPlaceAnchor = viewModel::onPlaceAnchor,
                 onUndo = viewModel::onUndo,
                 onClear = viewModel::onClear,
+                onToggleUnit = viewModel::onToggleMeasurementUnit,
+                onOpenLanguageSettings = openLanguageSettings,
                 projectToScreen = viewModel::projectToScreen,
             )
         }
@@ -117,43 +130,56 @@ fun RulerScreen(
 @Composable
 fun CameraPermissionContent(
     onRequestPermission: () -> Unit,
+    onOpenLanguageSettings: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp)
             .testTag("camera_permission_screen"),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(
-            imageVector = Icons.Default.CameraAlt,
-            contentDescription = null,
-            modifier = Modifier.size(72.dp),
-            tint = MaterialTheme.colorScheme.primary,
+        LanguageSettingsButton(
+            onClick = onOpenLanguageSettings,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 48.dp, end = 16.dp),
         )
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = stringResource(R.string.camera_permission_required_title),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            color = Color.White,
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = stringResource(R.string.camera_permission_required_message),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = Color.LightGray,
-        )
-        Spacer(modifier = Modifier.height(24.dp))
-        Button(
-            onClick = onRequestPermission,
-            modifier = Modifier.testTag("grant_permission_button"),
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(text = stringResource(R.string.grant_camera_permission))
+            Icon(
+                imageVector = Icons.Default.CameraAlt,
+                contentDescription = null,
+                modifier = Modifier.size(72.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = stringResource(R.string.camera_permission_required_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                color = Color.White,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.camera_permission_required_message),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                color = Color.LightGray,
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Button(
+                onClick = onRequestPermission,
+                modifier = Modifier.testTag("grant_permission_button"),
+            ) {
+                Text(text = stringResource(R.string.grant_camera_permission))
+            }
         }
     }
 }
@@ -165,6 +191,8 @@ fun RulerMeasurementContent(
     onPlaceAnchor: () -> Unit = {},
     onUndo: () -> Unit = {},
     onClear: () -> Unit = {},
+    onToggleUnit: () -> Unit = {},
+    onOpenLanguageSettings: () -> Unit = {},
     projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition? = { _, _ -> null },
     modifier: Modifier = Modifier,
 ) {
@@ -189,13 +217,33 @@ fun RulerMeasurementContent(
             modifier = Modifier.align(Alignment.Center),
         )
 
-        // Top Tracking State Banner
-        TrackingStateBanner(
-            trackingState = uiState.trackingState,
+        // Top HUD: unit toggle, language settings shortcut, and tracking state banner
+        Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 48.dp, start = 16.dp, end = 16.dp),
-        )
+                .fillMaxWidth()
+                .padding(top = 40.dp, start = 16.dp, end = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                UnitToggleButton(
+                    measurementUnit = uiState.measurementUnit,
+                    onClick = onToggleUnit,
+                )
+                LanguageSettingsButton(
+                    onClick = onOpenLanguageSettings,
+                )
+            }
+
+            TrackingStateBanner(
+                trackingState = uiState.trackingState,
+            )
+        }
 
         // Plane Scan Guidance prompting user when reticle is not snapped to a plane
         if (uiState.showScanGuidance) {
@@ -215,6 +263,57 @@ fun RulerMeasurementContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 32.dp, start = 16.dp, end = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun UnitToggleButton(
+    measurementUnit: MeasurementUnit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = when (measurementUnit) {
+        MeasurementUnit.METRIC -> stringResource(R.string.unit_toggle_metric)
+        MeasurementUnit.IMPERIAL -> stringResource(R.string.unit_toggle_imperial)
+    }
+    val accessibilityLabel = stringResource(R.string.action_toggle_measurement_unit)
+
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(0xCC212121),
+            contentColor = Color.White,
+        ),
+        modifier = modifier
+            .semantics { contentDescription = accessibilityLabel }
+            .testTag("button_toggle_unit"),
+    ) {
+        Text(
+            text = label,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+@Composable
+private fun LanguageSettingsButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    FilledIconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = Color(0xCC212121),
+            contentColor = Color.White,
+        ),
+        modifier = modifier.testTag("button_language_settings"),
+    ) {
+        Icon(
+            imageVector = Icons.Default.Language,
+            contentDescription = stringResource(R.string.action_language_settings),
         )
     }
 }

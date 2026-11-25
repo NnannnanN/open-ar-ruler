@@ -255,7 +255,7 @@ class RulerScreenTest {
         composeTestRule.onNodeWithText("20.0 cm").assertIsDisplayed()
         composeTestRule.onNodeWithTag("distance_card").assertIsDisplayed()
         composeTestRule.onNodeWithTag("total_distance_label").assertTextEquals("Total")
-        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("100.0 cm")
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("1.00 m")
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
     }
 
@@ -449,21 +449,21 @@ class RulerScreenTest {
         composeTestRule.onNodeWithText("30.0 cm").assertIsDisplayed()
         composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("80.0 cm")
 
-        // 7. Move reticle to p4 (40 cm from p3) -> real-time accumulated total = 120.0 cm
+        // 7. Move reticle to p4 (40 cm from p3) -> real-time accumulated total = 1.20 m
         fakeArPort.emitHitResult(HitResult(p4, isPlaneTracked = true))
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("40.0 cm").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("120.0 cm")
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("1.20 m")
 
-        // 8. Place Anchor 4 -> 3 confirmed segments (50 cm + 30 cm + 40 cm = 120.0 cm)
+        // 8. Place Anchor 4 -> 3 confirmed segments (50 cm + 30 cm + 40 cm = 1.20 m)
         composeTestRule.onNodeWithTag("button_place_anchor").performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(4, hapticCalls.size)
         composeTestRule.onNodeWithTag("segment_distance_label_2").assertIsDisplayed()
         composeTestRule.onNodeWithTag("anchor_anchor-4").assertExists()
-        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("120.0 cm")
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("1.20 m")
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
     }
 
@@ -608,5 +608,102 @@ class RulerScreenTest {
         composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
         composeTestRule.onNodeWithTag("button_undo").assertIsNotEnabled()
         composeTestRule.onNodeWithTag("button_clear").assertIsNotEnabled()
+    }
+
+    @Test
+    fun headless_unitToggle_immediatelyUpdatesTotalPreviewAndConfirmedSegmentLabels() {
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(
+            arSessionPort = fakeArPort,
+            defaultCountryCode = "JP",
+        )
+        viewModel.onCameraPermissionResult(granted = true)
+
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f) // 50.0 cm = 1.64 ft
+        val p3 = Vector3D(0.3f, 0.9f, -1f) // 50.0 cm from p2
+        val previewPos = Vector3D(0.554f, 0.9f, -1f) // 25.4 cm = 10.0 in from p3, total = 1.254 m = 4.11 ft
+
+        fakeArPort.setScreenProjection(p1, ScreenPosition(100f, 200f))
+        fakeArPort.setScreenProjection(p2, ScreenPosition(200f, 250f))
+        fakeArPort.setScreenProjection(p3, ScreenPosition(300f, 300f))
+        fakeArPort.setScreenProjection(p1.midpointTo(p2), ScreenPosition(150f, 225f))
+        fakeArPort.setScreenProjection(p2.midpointTo(p3), ScreenPosition(250f, 275f))
+
+        composeTestRule.setContent {
+            val uiState = viewModel.uiState.collectAsState().value
+            RulerMeasurementContent(
+                uiState = uiState,
+                anchorPlacedEvents = viewModel.anchorPlacedEvents,
+                onPlaceAnchor = viewModel::onPlaceAnchor,
+                onUndo = viewModel::onUndo,
+                onClear = viewModel::onClear,
+                onToggleUnit = viewModel::onToggleMeasurementUnit,
+                projectToScreen = viewModel::projectToScreen,
+            )
+        }
+
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(p1, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        fakeArPort.emitHitResult(HitResult(p2, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        fakeArPort.emitHitResult(HitResult(p3, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        fakeArPort.emitHitResult(HitResult(previewPos, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
+        // Metric display
+        composeTestRule.onNodeWithTag("button_toggle_unit").assertIsDisplayed().assertTextEquals("cm / m")
+        composeTestRule.onNodeWithTag("segment_distance_label_0").assertTextEquals("50.0 cm")
+        composeTestRule.onNodeWithTag("preview_distance_label").assertTextEquals("25.4 cm")
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("1.25 m")
+
+        // Toggle to Imperial
+        composeTestRule.onNodeWithTag("button_toggle_unit").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("button_toggle_unit").assertTextEquals("in / ft")
+        composeTestRule.onNodeWithTag("segment_distance_label_0").assertTextEquals("1.64 ft")
+        composeTestRule.onNodeWithTag("preview_distance_label").assertTextEquals("10.0 in")
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("4.11 ft")
+
+        // Toggle back to Metric
+        composeTestRule.onNodeWithTag("button_toggle_unit").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("button_toggle_unit").assertTextEquals("cm / m")
+        composeTestRule.onNodeWithTag("segment_distance_label_0").assertTextEquals("50.0 cm")
+        composeTestRule.onNodeWithTag("preview_distance_label").assertTextEquals("25.4 cm")
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("1.25 m")
+    }
+
+    @Test
+    fun languageSettingsShortcut_triggersNavigationCallbackOnClick() {
+        var languageSettingsClicks = 0
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            trackingState = TrackingState.READY,
+            hasValidHit = true,
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(
+                uiState = state,
+                onOpenLanguageSettings = { languageSettingsClicks++ },
+            )
+        }
+
+        composeTestRule.onNodeWithTag("button_language_settings").assertIsDisplayed().performClick()
+        assertEquals(1, languageSettingsClicks)
     }
 }

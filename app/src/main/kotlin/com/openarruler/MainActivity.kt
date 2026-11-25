@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.openarruler.core.ar.ArCoreSessionAdapter
 import com.openarruler.feature.ruler.RulerViewModel
+import com.openarruler.feature.ruler.SharedPreferencesMeasurementUnitRepository
 import com.openarruler.feature.ruler.ui.RulerScreen
 
 /**
@@ -20,7 +21,13 @@ class MainActivity : ComponentActivity() {
 
         // Manual Dependency Injection per ADR-0004
         val arSessionPort = ArCoreSessionAdapter(applicationContext)
-        viewModel = RulerViewModel(arSessionPort)
+        val unitRepository = SharedPreferencesMeasurementUnitRepository(applicationContext)
+        val defaultCountryCode = resources.configuration.locales[0].country
+        viewModel = RulerViewModel(
+            arSessionPort = arSessionPort,
+            unitRepository = unitRepository,
+            defaultCountryCode = defaultCountryCode,
+        )
 
         setContent {
             RulerScreen(viewModel = viewModel)

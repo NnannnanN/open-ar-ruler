@@ -39,4 +39,15 @@ class DistanceTest {
         assertEquals(82.5f, total.inCentimeters, 1e-4f)
         assertEquals(0.825f, total.inMeters, 1e-4f)
     }
+
+    @Test
+    fun `creates distance from inches and feet consistently`() {
+        val twelveInches = Distance.fromInches(12.0f)
+        val oneFoot = Distance.fromFeet(1.0f)
+
+        assertEquals(0.3048f, twelveInches.inMeters, 1e-4f)
+        assertEquals(1.0f, twelveInches.inFeet, 1e-4f)
+        assertEquals(12.0f, oneFoot.inInches, 1e-4f)
+        assertEquals(30.48f, oneFoot.inCentimeters, 1e-3f)
+    }
 }

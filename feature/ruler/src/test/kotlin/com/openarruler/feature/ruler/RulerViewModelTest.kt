@@ -2,6 +2,8 @@ package com.openarruler.feature.ruler
 
 import com.openarruler.core.ar.FakeArSessionPort
 import com.openarruler.core.ar.HitResult
+import com.openarruler.core.domain.InMemoryMeasurementUnitRepository
+import com.openarruler.core.domain.MeasurementUnit
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
 import kotlinx.coroutines.Dispatchers
@@ -259,13 +261,13 @@ class RulerViewModelTest {
         assertEquals("80.0 cm", afterThird.displayedDistanceText)
         assertEquals(3, events.size)
 
-        // Move reticle 40 cm along Y to (0.3, 0.8, -1.3) -> preview = 40 cm, accumulated total = 120 cm
+        // Move reticle 40 cm along Y to (0.3, 0.8, -1.3) -> preview = 40 cm, accumulated total = 1.20 m
         fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.8f, -1.3f)))
         testDispatcher.scheduler.advanceUntilIdle()
 
         val aimingFourth = viewModel.uiState.value
         assertEquals(40.0f, aimingFourth.previewDistance!!.inCentimeters, 1e-4f)
-        assertEquals("120.0 cm", aimingFourth.displayedDistanceText)
+        assertEquals("1.20 m", aimingFourth.displayedDistanceText)
 
         // Losing valid plane hit clears preview and falls back to confirmed accumulated distance (80.0 cm)
         fakeArPort.emitHitResult(null)
@@ -277,7 +279,7 @@ class RulerViewModelTest {
         assertEquals("80.0 cm", offPlane.displayedDistanceText)
         assertFalse(offPlane.canPlaceAnchor)
 
-        // Re-acquire plane hit and place Anchor 4 -> confirmed total = 120 cm
+        // Re-acquire plane hit and place Anchor 4 -> confirmed total = 1.20 m
         fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.8f, -1.3f)))
         testDispatcher.scheduler.advanceUntilIdle()
         viewModel.onPlaceAnchor()
@@ -287,7 +289,7 @@ class RulerViewModelTest {
         assertEquals(4, afterFourth.anchors.size)
         assertEquals(3, afterFourth.rulerSegments.size)
         assertEquals(120.0f, afterFourth.confirmedTotalDistance.inCentimeters, 1e-4f)
-        assertEquals("120.0 cm", afterFourth.displayedDistanceText)
+        assertEquals("1.20 m", afterFourth.displayedDistanceText)
         assertEquals(4, events.size)
         collectJob.cancel()
     }
@@ -404,6 +406,83 @@ class RulerViewModelTest {
         assertEquals("0.0 cm", cleared.displayedDistanceText)
         assertTrue(cleared.hasValidHit)
         assertTrue(cleared.canPlaceAnchor)
+    }
+
+    @Test
+    fun initialUnit_isInferredFromCountryCodeWhenNoSavedPreferenceExists() = runTest {
+        val usViewModel = RulerViewModel(
+            arSessionPort = fakeArPort,
+            unitRepository = InMemoryMeasurementUnitRepository(),
+            defaultCountryCode = "US",
+        )
+        val jpViewModel = RulerViewModel(
+            arSessionPort = fakeArPort,
+            unitRepository = InMemoryMeasurementUnitRepository(),
+            defaultCountryCode = "JP",
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(MeasurementUnit.IMPERIAL, usViewModel.uiState.value.measurementUnit)
+        assertEquals("0.0 in", usViewModel.uiState.value.displayedDistanceText)
+        assertEquals(MeasurementUnit.METRIC, jpViewModel.uiState.value.measurementUnit)
+        assertEquals("0.0 cm", jpViewModel.uiState.value.displayedDistanceText)
+    }
+
+    @Test
+    fun savedUnitPreference_takesPrecedenceOverCountryCode() = runTest {
+        val repository = InMemoryMeasurementUnitRepository(savedUnit = MeasurementUnit.IMPERIAL)
+        val vm = RulerViewModel(
+            arSessionPort = fakeArPort,
+            unitRepository = repository,
+            defaultCountryCode = "JP",
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(MeasurementUnit.IMPERIAL, vm.uiState.value.measurementUnit)
+        assertEquals("0.0 in", vm.uiState.value.displayedDistanceText)
+    }
+
+    @Test
+    fun onToggleMeasurementUnit_persistsPreferenceAndImmediatelyReformatsDistances() = runTest {
+        val repository = InMemoryMeasurementUnitRepository()
+        val vm = RulerViewModel(
+            arSessionPort = fakeArPort,
+            unitRepository = repository,
+            defaultCountryCode = "JP",
+        )
+        vm.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+
+        // Anchor 1 at origin, reticle 0.254 m (25.4 cm = 10.0 in) away
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.onPlaceAnchor()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        fakeArPort.emitHitResult(HitResult(Vector3D(0.254f, 0f, -1f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(MeasurementUnit.METRIC, vm.uiState.value.measurementUnit)
+        assertEquals("25.4 cm", vm.uiState.value.previewDistanceText)
+        assertEquals("25.4 cm", vm.uiState.value.displayedDistanceText)
+
+        // Toggle to Imperial -> persists and updates both preview and displayed distance
+        vm.onToggleMeasurementUnit()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(MeasurementUnit.IMPERIAL, vm.uiState.value.measurementUnit)
+        assertEquals(MeasurementUnit.IMPERIAL, repository.loadSavedUnit())
+        assertEquals("10.0 in", vm.uiState.value.previewDistanceText)
+        assertEquals("10.0 in", vm.uiState.value.displayedDistanceText)
+
+        // Toggle back to Metric -> persists and reverts formatting
+        vm.onToggleMeasurementUnit()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(MeasurementUnit.METRIC, vm.uiState.value.measurementUnit)
+        assertEquals(MeasurementUnit.METRIC, repository.loadSavedUnit())
+        assertEquals("25.4 cm", vm.uiState.value.previewDistanceText)
+        assertEquals("25.4 cm", vm.uiState.value.displayedDistanceText)
     }
 
     private fun placeAnchorAt(position: Vector3D) {
