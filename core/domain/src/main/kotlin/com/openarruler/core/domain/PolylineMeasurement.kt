@@ -18,9 +18,6 @@ data class PolylineMeasurement(
     val latestAnchor: Anchor?
         get() = anchors.lastOrNull()
 
-    val isPolyline: Boolean
-        get() = anchors.size >= 3
-
     fun appendAnchor(position: Vector3D): PolylineMeasurement {
         val nextId = "anchor-${anchors.size + 1}"
         return copy(anchors = anchors + Anchor(id = nextId, position = position))

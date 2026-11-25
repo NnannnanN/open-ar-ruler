@@ -1,7 +1,6 @@
 package com.openarruler.core.domain
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -16,7 +15,6 @@ class PolylineMeasurementTest {
         assertTrue(measurement.segments.isEmpty())
         assertEquals(0.0f, measurement.totalDistance.inMeters, 1e-4f)
         assertNull(measurement.latestAnchor)
-        assertFalse(measurement.isPolyline)
     }
 
     @Test
@@ -28,11 +26,10 @@ class PolylineMeasurementTest {
         assertEquals(Anchor(id = "anchor-1", position = p1), measurement.latestAnchor)
         assertTrue(measurement.segments.isEmpty())
         assertEquals(0.0f, measurement.totalDistance.inMeters, 1e-4f)
-        assertFalse(measurement.isPolyline)
     }
 
     @Test
-    fun `two anchors form a single ruler segment and are not yet a polyline`() {
+    fun `two anchors form a single ruler segment with its distance`() {
         val p1 = Vector3D(0.0f, 0.0f, -1.0f)
         val p2 = Vector3D(0.3f, 0.4f, -1.0f)
 
@@ -44,7 +41,6 @@ class PolylineMeasurementTest {
         assertEquals(1, measurement.segments.size)
         assertEquals(Anchor(id = "anchor-2", position = p2), measurement.latestAnchor)
         assertEquals(50.0f, measurement.totalDistance.inCentimeters, 1e-4f)
-        assertFalse(measurement.isPolyline)
     }
 
     @Test
@@ -60,7 +56,6 @@ class PolylineMeasurementTest {
             .appendAnchor(p3)
             .appendAnchor(p4)
 
-        assertTrue(measurement.isPolyline)
         assertEquals(4, measurement.anchors.size)
         assertEquals(3, measurement.segments.size)
         assertEquals("anchor-4", measurement.latestAnchor?.id)

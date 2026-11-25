@@ -37,7 +37,6 @@ class MeasurementStateTest {
         assertEquals(0.0f, measuring.totalDistance.inMeters, 1e-4f)
         assertTrue(measuring.isMeasuring)
         assertTrue(measuring.canPlaceAnchor)
-        assertFalse(measuring.measurement.isPolyline)
     }
 
     @Test
@@ -90,7 +89,6 @@ class MeasurementStateTest {
                 .placeAnchor(p4),
         )
 
-        assertTrue(polylineState.measurement.isPolyline)
         assertEquals(4, polylineState.anchors.size)
         assertEquals(3, polylineState.segments.size)
         assertEquals("anchor-4", polylineState.latestAnchor?.id)

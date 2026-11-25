@@ -43,6 +43,7 @@ class RulerViewModel(
             hitResult.isPlaneTracked
         val currentHitPosition = hitResult?.takeIf { hasValidHit }?.hitPosition
         val previewDistance = measurement.previewDistanceTo(currentHitPosition)
+        val displayedDistance = measurement.totalDistanceWithPreview(currentHitPosition)
 
         RulerUiState(
             hasCameraPermission = hasPermission,
@@ -51,6 +52,7 @@ class RulerViewModel(
             currentHitPosition = currentHitPosition,
             measurementState = measurement,
             previewDistance = previewDistance,
+            displayedDistance = displayedDistance,
         )
     }.stateIn(
         scope = viewModelScope,
