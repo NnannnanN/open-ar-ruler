@@ -4,20 +4,24 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertInstanceOf
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class MeasurementStateTest {
 
     @Test
-    fun `idle state allows placing start anchor and has no preview distance`() {
+    fun `idle state allows placing start anchor and has no preview or accumulated distance`() {
         val state: MeasurementState = MeasurementState.Idle
 
         assertTrue(state.anchors.isEmpty())
         assertTrue(state.segments.isEmpty())
+        assertEquals(0.0f, state.totalDistance.inMeters, 1e-4f)
+        assertNull(state.latestAnchor)
         assertTrue(state.canPlaceAnchor)
         assertFalse(state.isMeasuring)
         assertNull(state.previewDistanceTo(Vector3D(0.3f, 0.4f, -1.0f)))
+        assertEquals(0.0f, state.totalDistanceWithPreview(Vector3D(0.3f, 0.4f, -1.0f)).inMeters, 1e-4f)
     }
 
     @Test
@@ -27,11 +31,13 @@ class MeasurementStateTest {
 
         val measuring = assertInstanceOf(MeasurementState.Measuring::class.java, next)
         assertEquals(1, measuring.anchors.size)
-        assertEquals("anchor-1", measuring.startAnchor.id)
-        assertEquals(startPosition, measuring.startAnchor.position)
+        assertEquals("anchor-1", measuring.latestAnchor?.id)
+        assertEquals(startPosition, measuring.latestAnchor?.position)
         assertTrue(measuring.segments.isEmpty())
+        assertEquals(0.0f, measuring.totalDistance.inMeters, 1e-4f)
         assertTrue(measuring.isMeasuring)
         assertTrue(measuring.canPlaceAnchor)
+        assertFalse(measuring.measurement.isPolyline)
     }
 
     @Test
@@ -40,35 +46,66 @@ class MeasurementStateTest {
 
         val preview = measuring.previewDistanceTo(Vector3D(0.3f, 0.4f, -1.0f))
         assertEquals(50.0f, preview!!.inCentimeters, 1e-4f)
+        assertEquals(50.0f, measuring.totalDistanceWithPreview(Vector3D(0.3f, 0.4f, -1.0f)).inCentimeters, 1e-4f)
         assertNull(measuring.previewDistanceTo(null))
+        assertEquals(0.0f, measuring.totalDistanceWithPreview(null).inMeters, 1e-4f)
     }
 
     @Test
-    fun `placing end anchor transitions from measuring to completed with confirmed ruler segment`() {
-        val startPosition = Vector3D(0.0f, 0.0f, -1.0f)
-        val endPosition = Vector3D(0.3f, 0.4f, -1.0f)
+    fun `placing second anchor confirms ruler segment and continues measuring from latest anchor`() {
+        val p1 = Vector3D(0.0f, 0.0f, -1.0f)
+        val p2 = Vector3D(0.3f, 0.4f, -1.0f) // +50cm
+        val p3Target = Vector3D(0.3f, 0.4f, -1.3f) // +30cm from p2
 
-        val completed = assertInstanceOf(
-            MeasurementState.Completed::class.java,
-            MeasurementState.Idle.placeAnchor(startPosition).placeAnchor(endPosition),
+        val afterSecond = assertInstanceOf(
+            MeasurementState.Measuring::class.java,
+            MeasurementState.Idle.placeAnchor(p1).placeAnchor(p2),
         )
 
-        assertEquals(2, completed.anchors.size)
-        assertEquals(1, completed.segments.size)
-        assertEquals(50.0f, completed.segment.distance.inCentimeters, 1e-4f)
-        assertFalse(completed.isMeasuring)
-        assertFalse(completed.canPlaceAnchor)
-        assertNull(completed.previewDistanceTo(Vector3D(1.0f, 1.0f, -1.0f)))
+        assertEquals(2, afterSecond.anchors.size)
+        assertEquals(1, afterSecond.segments.size)
+        assertEquals("anchor-2", afterSecond.latestAnchor?.id)
+        assertEquals(50.0f, afterSecond.totalDistance.inCentimeters, 1e-4f)
+        assertTrue(afterSecond.isMeasuring)
+        assertTrue(afterSecond.canPlaceAnchor)
+        assertEquals(30.0f, afterSecond.previewDistanceTo(p3Target)!!.inCentimeters, 1e-4f)
+        assertEquals(80.0f, afterSecond.totalDistanceWithPreview(p3Target).inCentimeters, 1e-4f)
+        assertEquals(50.0f, afterSecond.totalDistanceWithPreview(null).inCentimeters, 1e-4f)
     }
 
     @Test
-    fun `completed state ignores additional anchor placements`() {
-        val completed = MeasurementState.Idle
-            .placeAnchor(Vector3D(0.0f, 0.0f, -1.0f))
-            .placeAnchor(Vector3D(0.3f, 0.4f, -1.0f))
+    fun `placing third and subsequent anchors builds polyline measurement and accumulates distance`() {
+        val p1 = Vector3D(0.0f, 0.0f, -1.0f)
+        val p2 = Vector3D(0.3f, 0.4f, -1.0f) // +50cm
+        val p3 = Vector3D(0.3f, 0.4f, -1.3f) // +30cm
+        val p4 = Vector3D(0.3f, 0.8f, -1.3f) // +40cm
+        val previewTarget = Vector3D(0.6f, 0.8f, -1.3f) // +30cm
 
-        val afterExtraTap = completed.placeAnchor(Vector3D(1.0f, 0.0f, -1.0f))
+        val polylineState = assertInstanceOf(
+            MeasurementState.Measuring::class.java,
+            MeasurementState.Idle
+                .placeAnchor(p1)
+                .placeAnchor(p2)
+                .placeAnchor(p3)
+                .placeAnchor(p4),
+        )
 
-        assertEquals(completed, afterExtraTap)
+        assertTrue(polylineState.measurement.isPolyline)
+        assertEquals(4, polylineState.anchors.size)
+        assertEquals(3, polylineState.segments.size)
+        assertEquals("anchor-4", polylineState.latestAnchor?.id)
+        assertEquals(50.0f, polylineState.segments[0].distance.inCentimeters, 1e-4f)
+        assertEquals(30.0f, polylineState.segments[1].distance.inCentimeters, 1e-4f)
+        assertEquals(40.0f, polylineState.segments[2].distance.inCentimeters, 1e-4f)
+        assertEquals(120.0f, polylineState.totalDistance.inCentimeters, 1e-4f)
+        assertEquals(30.0f, polylineState.previewDistanceTo(previewTarget)!!.inCentimeters, 1e-4f)
+        assertEquals(150.0f, polylineState.totalDistanceWithPreview(previewTarget).inCentimeters, 1e-4f)
+    }
+
+    @Test
+    fun `measuring state rejects empty polyline measurement`() {
+        assertThrows(IllegalArgumentException::class.java) {
+            MeasurementState.Measuring(PolylineMeasurement.EMPTY)
+        }
     }
 }

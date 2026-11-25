@@ -23,7 +23,7 @@ import com.openarruler.core.ar.ScreenPosition
 import com.openarruler.core.domain.Anchor
 import com.openarruler.core.domain.Distance
 import com.openarruler.core.domain.MeasurementState
-import com.openarruler.core.domain.RulerSegment
+import com.openarruler.core.domain.PolylineMeasurement
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
 import com.openarruler.feature.ruler.ui.CameraPermissionContent
@@ -64,6 +64,7 @@ class RulerScreenTest {
         composeTestRule.onNodeWithTag("reticle_canvas").assertIsDisplayed()
         composeTestRule.onNodeWithTag("tracking_state_banner").assertIsDisplayed()
         composeTestRule.onNodeWithTag("distance_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("total_distance_label").assertIsDisplayed()
         composeTestRule.onNodeWithText("12.5 cm").assertIsDisplayed()
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsDisplayed()
     }
@@ -169,7 +170,7 @@ class RulerScreenTest {
             hasCameraPermission = true,
             hasValidHit = true,
             trackingState = TrackingState.READY,
-            measurementState = MeasurementState.Measuring(startAnchor),
+            measurementState = MeasurementState.Measuring(PolylineMeasurement(listOf(startAnchor))),
             previewDistance = Distance.fromCentimeters(35.0f),
         )
 
@@ -194,7 +195,7 @@ class RulerScreenTest {
             hasCameraPermission = true,
             hasValidHit = false,
             trackingState = TrackingState.READY,
-            measurementState = MeasurementState.Measuring(startAnchor),
+            measurementState = MeasurementState.Measuring(PolylineMeasurement(listOf(startAnchor))),
             previewDistance = null,
         )
 
@@ -211,33 +212,79 @@ class RulerScreenTest {
     }
 
     @Test
-    fun whenRulerSegmentConfirmed_fixedDistanceLabelAndSegmentAreDisplayed() {
-        val start = Anchor("anchor-1", Vector3D(0f, 0f, -1f))
-        val end = Anchor("anchor-2", Vector3D(0.3f, 0.4f, -1f))
-        val segment = RulerSegment(start = start, end = end)
+    fun whenPolylineSegmentsConfirmed_individualSegmentLabelsAndAccumulatedTotalAreDisplayed() {
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f) // 50.0 cm
+        val p3 = Vector3D(0.3f, 0.4f, -1.3f) // 30.0 cm
+        val measurement = PolylineMeasurement.EMPTY
+            .appendAnchor(p1)
+            .appendAnchor(p2)
+            .appendAnchor(p3)
         val state = RulerUiState(
             hasCameraPermission = true,
             hasValidHit = true,
             trackingState = TrackingState.READY,
-            measurementState = MeasurementState.Completed(segment),
-            previewDistance = null,
+            measurementState = MeasurementState.Measuring(measurement),
+            previewDistance = Distance.fromCentimeters(20.0f),
         )
 
         composeTestRule.setContent {
             RulerMeasurementContent(
                 uiState = state,
                 projectToScreen = { pos, _ ->
-                    if (pos == start.position) ScreenPosition(100f, 200f) else ScreenPosition(300f, 400f)
+                    when (pos) {
+                        p1 -> ScreenPosition(100f, 200f)
+                        p2 -> ScreenPosition(200f, 300f)
+                        p3 -> ScreenPosition(300f, 350f)
+                        else -> ScreenPosition(150f, 250f)
+                    }
                 },
             )
         }
 
         composeTestRule.onNodeWithTag("ruler_segment_canvas").assertExists()
-        composeTestRule.onNodeWithTag("segment_distance_label").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("segment_distance_label_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("segment_distance_label_1").assertIsDisplayed()
+        composeTestRule.onNodeWithText("50.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithText("30.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
+        composeTestRule.onNodeWithTag("preview_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithText("20.0 cm").assertIsDisplayed()
         composeTestRule.onNodeWithTag("distance_card").assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("50.0 cm").assertCountEquals(2)
-        composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("total_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithText("100.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
+    }
+
+    @Test
+    fun whenEarlierAnchorIsOffScreen_previewSegmentStillRendersFromLatestAnchor() {
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f)
+        val measurement = PolylineMeasurement.EMPTY
+            .appendAnchor(p1)
+            .appendAnchor(p2)
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            hasValidHit = true,
+            trackingState = TrackingState.READY,
+            measurementState = MeasurementState.Measuring(measurement),
+            previewDistance = Distance.fromCentimeters(25.0f),
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(
+                uiState = state,
+                projectToScreen = { pos, _ ->
+                    // First anchor is off-screen (null), latest anchor (p2) is visible
+                    if (pos == p2) ScreenPosition(200f, 300f) else null
+                },
+            )
+        }
+
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
+        composeTestRule.onNodeWithTag("preview_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithText("25.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithText("75.0 cm").assertIsDisplayed()
     }
 
     @Test
@@ -297,14 +344,23 @@ class RulerScreenTest {
     }
 
     @Test
-    fun headless_twoAnchorMeasurement_fullFlow_verifiesStateTransitionsAndUi() {
+    fun headless_polylineMeasurement_fullFlow_verifiesMultiAnchorSegmentsAndAccumulatedDistance() {
         val fakeArPort = FakeArSessionPort()
         val viewModel = RulerViewModel(arSessionPort = fakeArPort)
         viewModel.onCameraPermissionResult(granted = true)
 
-        fakeArPort.setScreenProjection(Vector3D(0f, 0f, -1f), ScreenPosition(150f, 200f))
-        fakeArPort.setScreenProjection(Vector3D(0.3f, 0.4f, -1f), ScreenPosition(250f, 300f))
-        fakeArPort.setScreenProjection(Vector3D(0.15f, 0.2f, -1f), ScreenPosition(200f, 250f))
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f) // seg 1 = 50.0 cm
+        val p3 = Vector3D(0.3f, 0.4f, -1.3f) // seg 2 = 30.0 cm
+        val p4 = Vector3D(0.3f, 0.8f, -1.3f) // seg 3 = 40.0 cm
+
+        fakeArPort.setScreenProjection(p1, ScreenPosition(100f, 200f))
+        fakeArPort.setScreenProjection(p2, ScreenPosition(200f, 250f))
+        fakeArPort.setScreenProjection(p3, ScreenPosition(300f, 300f))
+        fakeArPort.setScreenProjection(p4, ScreenPosition(350f, 400f))
+        fakeArPort.setScreenProjection(p1.midpointTo(p2), ScreenPosition(150f, 225f))
+        fakeArPort.setScreenProjection(p2.midpointTo(p3), ScreenPosition(250f, 275f))
+        fakeArPort.setScreenProjection(p3.midpointTo(p4), ScreenPosition(325f, 350f))
 
         val hapticCalls = mutableListOf<HapticFeedbackType>()
         val recordingHaptics = object : HapticFeedback {
@@ -327,45 +383,80 @@ class RulerScreenTest {
 
         // 1. Aim at Detected Plane with valid hit
         fakeArPort.emitTrackingState(TrackingState.READY)
-        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f), isPlaneTracked = true))
+        fakeArPort.emitHitResult(HitResult(p1, isPlaneTracked = true))
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
         composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("total_distance_label").assertIsDisplayed()
 
-        // 2. Place start anchor
+        // 2. Place Anchor 1
         composeTestRule.onNodeWithTag("button_place_anchor").performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(1, hapticCalls.size)
         composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
-        composeTestRule.onNodeWithTag("preview_distance_label").assertIsDisplayed()
         composeTestRule.onNodeWithTag("anchor_anchor-1").assertExists()
 
-        // 3. Move reticle to end anchor position (50 cm away)
-        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f), isPlaneTracked = true))
+        // 3. Move reticle to p2 (50 cm away) and place Anchor 2
+        fakeArPort.emitHitResult(HitResult(p2, isPlaneTracked = true))
         composeTestRule.waitForIdle()
-
         composeTestRule.onAllNodesWithText("50.0 cm").assertCountEquals(2)
-
-        // 4. Losing valid Detected Plane hit hides Preview Segment while retaining start anchor
-        fakeArPort.emitHitResult(null)
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("anchor_anchor-1").assertExists()
-
-        // 5. Re-acquire valid hit and place end anchor to confirm Ruler Segment
-        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f), isPlaneTracked = true))
-        composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("button_place_anchor").performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(2, hapticCalls.size)
         composeTestRule.onNodeWithTag("ruler_segment_canvas").assertExists()
-        composeTestRule.onNodeWithTag("segment_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("segment_distance_label_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("anchor_anchor-2").assertExists()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
+
+        // 4. Move reticle to p3 (30 cm from p2) -> real-time accumulated total = 80.0 cm
+        fakeArPort.emitHitResult(HitResult(p3, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
+        composeTestRule.onNodeWithTag("preview_distance_label").assertIsDisplayed()
+        composeTestRule.onNodeWithText("30.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithText("80.0 cm").assertIsDisplayed()
+
+        // 5. Losing valid Detected Plane hit hides Preview Segment and shows confirmed total (50.0 cm)
+        fakeArPort.emitHitResult(null)
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
+        composeTestRule.onAllNodesWithText("50.0 cm").assertCountEquals(2)
+
+        // 6. Re-acquire p3 and place Anchor 3 -> 2 confirmed segments (50 cm + 30 cm = 80 cm)
+        fakeArPort.emitHitResult(HitResult(p3, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(3, hapticCalls.size)
+        composeTestRule.onNodeWithTag("segment_distance_label_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("segment_distance_label_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("anchor_anchor-3").assertExists()
+        composeTestRule.onNodeWithText("50.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithText("30.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithText("80.0 cm").assertIsDisplayed()
+
+        // 7. Move reticle to p4 (40 cm from p3) -> real-time accumulated total = 120.0 cm
+        fakeArPort.emitHitResult(HitResult(p4, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("40.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithText("120.0 cm").assertIsDisplayed()
+
+        // 8. Place Anchor 4 -> 3 confirmed segments (50 cm + 30 cm + 40 cm = 120.0 cm)
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(4, hapticCalls.size)
+        composeTestRule.onNodeWithTag("segment_distance_label_2").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("anchor_anchor-4").assertExists()
+        composeTestRule.onNodeWithText("120.0 cm").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
     }
 }

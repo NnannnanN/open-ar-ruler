@@ -294,19 +294,30 @@ fun BottomControlBar(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Distance Card
+        // Accumulated Distance Summary Card
         Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xCC000000)),
             modifier = Modifier.testTag("distance_card"),
         ) {
-            Text(
-                text = uiState.displayedDistanceText,
-                color = Color.White,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-            )
+            ) {
+                Text(
+                    text = stringResource(R.string.measurement_total_distance_label),
+                    color = Color.LightGray,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.testTag("total_distance_label"),
+                )
+                Text(
+                    text = uiState.displayedDistanceText,
+                    color = Color.White,
+                    fontSize = 28.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("total_distance_value"),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))

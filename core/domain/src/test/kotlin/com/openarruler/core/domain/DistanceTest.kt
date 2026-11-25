@@ -28,4 +28,15 @@ class DistanceTest {
         val distance = Distance.fromCentimeters(100.0f)
         assertEquals(1.0f, distance.inMeters, 1e-4f)
     }
+
+    @Test
+    fun `adds two distances together`() {
+        val first = Distance.fromCentimeters(50.0f)
+        val second = Distance.fromCentimeters(32.5f)
+
+        val total = first + second
+
+        assertEquals(82.5f, total.inCentimeters, 1e-4f)
+        assertEquals(0.825f, total.inMeters, 1e-4f)
+    }
 }

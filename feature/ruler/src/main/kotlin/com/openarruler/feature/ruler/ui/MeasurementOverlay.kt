@@ -50,46 +50,56 @@ fun MeasurementOverlay(
         )
         val reticleCenter = Offset(viewport.width / 2f, viewport.height / 2f)
 
-        // 1. Confirmed Ruler Segments
-        for (segment in uiState.rulerSegments) {
+        // 1. Confirmed Ruler Segments (single Canvas for all visible segments + individual midpoint labels)
+        val projectedSegments = uiState.rulerSegments.mapIndexedNotNull { index, segment ->
             val startScreen = projectToScreen(segment.start.position, viewport)
             val endScreen = projectToScreen(segment.end.position, viewport)
-
             if (startScreen != null && endScreen != null) {
-                val startOffset = Offset(startScreen.x, startScreen.y)
-                val endOffset = Offset(endScreen.x, endScreen.y)
+                val midScreen = projectToScreen(segment.midpoint, viewport)
+                    ?: ScreenPosition((startScreen.x + endScreen.x) / 2f, (startScreen.y + endScreen.y) / 2f)
+                ProjectedSegment(
+                    index = index,
+                    startOffset = Offset(startScreen.x, startScreen.y),
+                    endOffset = Offset(endScreen.x, endScreen.y),
+                    midpointScreen = midScreen,
+                    distanceText = DistanceFormatter.format(segment.distance),
+                )
+            } else {
+                null
+            }
+        }
 
-                Canvas(modifier = Modifier.fillMaxSize().testTag("ruler_segment_canvas")) {
+        if (projectedSegments.isNotEmpty()) {
+            Canvas(modifier = Modifier.fillMaxSize().testTag("ruler_segment_canvas")) {
+                for (projected in projectedSegments) {
                     // Confirmed Ruler Segment
                     drawLine(
                         color = Color(0xFF00E5FF),
-                        start = startOffset,
-                        end = endOffset,
+                        start = projected.startOffset,
+                        end = projected.endOffset,
                         strokeWidth = 4.dp.toPx(),
                     )
                     // Anchor endpoints
                     drawAnchorEndpoint(
-                        center = startOffset,
+                        center = projected.startOffset,
                         outerRadius = 8.dp.toPx(),
                         innerRadius = 5.dp.toPx(),
                         innerColor = Color(0xFF00E5FF),
                     )
                     drawAnchorEndpoint(
-                        center = endOffset,
+                        center = projected.endOffset,
                         outerRadius = 8.dp.toPx(),
                         innerRadius = 5.dp.toPx(),
                         innerColor = Color(0xFF00E5FF),
                     )
                 }
+            }
 
-                // Fixed distance label at Ruler Segment midpoint (using 3D domain midpoint with 2D fallback)
-                val midScreen = projectToScreen(segment.midpoint, viewport)
-                    ?: ScreenPosition((startScreen.x + endScreen.x) / 2f, (startScreen.y + endScreen.y) / 2f)
-
+            for (projected in projectedSegments) {
                 DistanceLabelBadge(
-                    text = DistanceFormatter.format(segment.distance),
-                    centerX = midScreen.x,
-                    centerY = midScreen.y,
+                    text = projected.distanceText,
+                    centerX = projected.midpointScreen.x,
+                    centerY = projected.midpointScreen.y,
                     halfWidthOffset = 40.dp,
                     halfHeightOffset = 16.dp,
                     cornerRadius = 8.dp,
@@ -98,22 +108,22 @@ fun MeasurementOverlay(
                     fontWeight = FontWeight.Bold,
                     horizontalPadding = 8.dp,
                     verticalPadding = 4.dp,
-                    testTag = "segment_distance_label",
+                    testTag = "segment_distance_label_${projected.index}",
                 )
             }
         }
 
-        // 2. Real-time Preview Segment (only when measuring and reticle has a valid Detected Plane hit)
+        // 2. Real-time Preview Segment from latest Anchor to reticle center (only when reticle hits a Detected Plane)
         val previewDistanceText = uiState.previewDistanceText
-        if (uiState.isMeasuring && uiState.hasValidHit && previewDistanceText != null && uiState.anchors.isNotEmpty()) {
-            val startAnchor = uiState.anchors.first()
-            val startScreen = projectToScreen(startAnchor.position, viewport)
+        val latestAnchor = uiState.latestAnchor
+        if (uiState.isMeasuring && uiState.hasValidHit && previewDistanceText != null && latestAnchor != null) {
+            val startScreen = projectToScreen(latestAnchor.position, viewport)
 
             if (startScreen != null) {
                 val startOffset = Offset(startScreen.x, startScreen.y)
 
                 Canvas(modifier = Modifier.fillMaxSize().testTag("preview_segment_canvas")) {
-                    // Preview Segment from start anchor to reticle center
+                    // Preview Segment from latest confirmed Anchor to reticle center
                     drawLine(
                         color = Color(0xFFFFD600),
                         start = startOffset,
@@ -121,7 +131,7 @@ fun MeasurementOverlay(
                         strokeWidth = 3.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f, 16f), 0f),
                     )
-                    // Start anchor indicator
+                    // Latest anchor indicator
                     drawAnchorEndpoint(
                         center = startOffset,
                         outerRadius = 7.dp.toPx(),
@@ -223,3 +233,11 @@ private fun DrawScope.drawAnchorEndpoint(
         center = center,
     )
 }
+
+private data class ProjectedSegment(
+    val index: Int,
+    val startOffset: Offset,
+    val endOffset: Offset,
+    val midpointScreen: ScreenPosition,
+    val distanceText: String,
+)

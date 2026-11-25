@@ -1,58 +1,49 @@
 package com.openarruler.core.domain
 
 /**
- * Pure Kotlin state machine for two-anchor linear measurement.
- * Aligned with ADR-0002 and GLOSSARY.md Measurement, Anchor, Ruler Segment, and Preview Segment definitions.
+ * Pure Kotlin state machine for continuous Polyline Measurement.
+ * Aligned with ADR-0002 and GLOSSARY.md Measurement, Anchor, Ruler Segment,
+ * Polyline Measurement, and Preview Segment definitions.
  */
 sealed interface MeasurementState {
-    val anchors: List<Anchor>
-    val segments: List<RulerSegment>
+    val measurement: PolylineMeasurement
+    val anchors: List<Anchor> get() = measurement.anchors
+    val segments: List<RulerSegment> get() = measurement.segments
+    val totalDistance: Distance get() = measurement.totalDistance
+    val latestAnchor: Anchor? get() = measurement.latestAnchor
     val canPlaceAnchor: Boolean
     val isMeasuring: Boolean
 
     fun placeAnchor(position: Vector3D): MeasurementState
 
-    fun previewDistanceTo(targetPosition: Vector3D?): Distance?
+    fun previewDistanceTo(targetPosition: Vector3D?): Distance? =
+        measurement.previewDistanceTo(targetPosition)
+
+    fun totalDistanceWithPreview(targetPosition: Vector3D?): Distance =
+        measurement.totalDistanceWithPreview(targetPosition)
 
     data object Idle : MeasurementState {
-        override val anchors: List<Anchor> = emptyList()
-        override val segments: List<RulerSegment> = emptyList()
+        override val measurement: PolylineMeasurement = PolylineMeasurement.EMPTY
         override val canPlaceAnchor: Boolean = true
         override val isMeasuring: Boolean = false
 
         override fun placeAnchor(position: Vector3D): MeasurementState =
-            Measuring(startAnchor = Anchor(id = "anchor-1", position = position))
-
-        override fun previewDistanceTo(targetPosition: Vector3D?): Distance? = null
+            Measuring(measurement = PolylineMeasurement.EMPTY.appendAnchor(position))
     }
 
     data class Measuring(
-        val startAnchor: Anchor,
+        override val measurement: PolylineMeasurement,
     ) : MeasurementState {
-        override val anchors: List<Anchor> = listOf(startAnchor)
-        override val segments: List<RulerSegment> = emptyList()
+        init {
+            require(measurement.anchors.isNotEmpty()) {
+                "Measuring state requires at least one anchor."
+            }
+        }
+
         override val canPlaceAnchor: Boolean = true
         override val isMeasuring: Boolean = true
 
-        override fun placeAnchor(position: Vector3D): MeasurementState {
-            val endAnchor = Anchor(id = "anchor-2", position = position)
-            return Completed(segment = RulerSegment(start = startAnchor, end = endAnchor))
-        }
-
-        override fun previewDistanceTo(targetPosition: Vector3D?): Distance? =
-            targetPosition?.let { Distance.fromMeters(startAnchor.position.distanceTo(it)) }
-    }
-
-    data class Completed(
-        val segment: RulerSegment,
-    ) : MeasurementState {
-        override val anchors: List<Anchor> = listOf(segment.start, segment.end)
-        override val segments: List<RulerSegment> = listOf(segment)
-        override val canPlaceAnchor: Boolean = false
-        override val isMeasuring: Boolean = false
-
-        override fun placeAnchor(position: Vector3D): MeasurementState = this
-
-        override fun previewDistanceTo(targetPosition: Vector3D?): Distance? = null
+        override fun placeAnchor(position: Vector3D): MeasurementState =
+            Measuring(measurement = measurement.appendAnchor(position))
     }
 }

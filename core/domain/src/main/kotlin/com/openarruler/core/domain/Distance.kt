@@ -6,6 +6,8 @@ value class Distance(val inMeters: Float) {
     val inInches: Float get() = inMeters / METERS_PER_INCH
     val inFeet: Float get() = inMeters / METERS_PER_FOOT
 
+    operator fun plus(other: Distance): Distance = Distance(inMeters + other.inMeters)
+
     companion object {
         const val METERS_PER_INCH = 0.0254f
         const val METERS_PER_FOOT = 0.3048f

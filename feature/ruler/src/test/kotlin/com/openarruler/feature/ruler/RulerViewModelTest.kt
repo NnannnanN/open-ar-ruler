@@ -177,7 +177,7 @@ class RulerViewModelTest {
     }
 
     @Test
-    fun onPlaceAnchor_secondTap_confirmsRulerSegmentClearsPreviewAndEmitsSecondEvent() = runTest {
+    fun onPlaceAnchor_secondTap_confirmsRulerSegmentAndContinuesMeasuringFromLatestAnchor() = runTest {
         val events = mutableListOf<Unit>()
         val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.anchorPlacedEvents.collect { events.add(it) }
@@ -192,29 +192,103 @@ class RulerViewModelTest {
         viewModel.onPlaceAnchor()
         testDispatcher.scheduler.advanceUntilIdle()
 
-        // Move reticle to end anchor position (50cm away)
+        // Move reticle to second anchor position (50cm away)
         fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f)))
         testDispatcher.scheduler.advanceUntilIdle()
 
-        // End anchor
+        // Second anchor
         viewModel.onPlaceAnchor()
         testDispatcher.scheduler.advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertEquals(2, state.anchors.size)
         assertEquals(1, state.rulerSegments.size)
+        assertEquals("anchor-2", state.latestAnchor?.id)
         assertEquals(50.0f, state.rulerSegments.first().distance.inCentimeters, 1e-4f)
-        assertNull(state.previewDistance)
-        assertNull(state.previewDistanceText)
+        assertEquals(50.0f, state.confirmedTotalDistance.inCentimeters, 1e-4f)
+        assertEquals(0.0f, state.previewDistance!!.inCentimeters, 1e-4f)
         assertEquals("50.0 cm", state.displayedDistanceText)
-        assertFalse(state.isMeasuring)
-        assertFalse(state.canPlaceAnchor)
+        assertTrue(state.isMeasuring)
+        assertTrue(state.canPlaceAnchor)
         assertEquals(2, events.size)
+        collectJob.cancel()
+    }
 
-        // Extra tap after completion does not emit another event
+    @Test
+    fun polylineMeasurement_placingThirdAndFourthAnchors_updatesAccumulatedDistanceInRealTime() = runTest {
+        val events = mutableListOf<Unit>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.anchorPlacedEvents.collect { events.add(it) }
+        }
+
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+
+        // Anchor 1: (0, 0, -1)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
+        testDispatcher.scheduler.advanceUntilIdle()
         viewModel.onPlaceAnchor()
         testDispatcher.scheduler.advanceUntilIdle()
-        assertEquals(2, events.size)
+
+        // Anchor 2: (0.3, 0.4, -1) -> segment 1 = 50 cm
+        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onPlaceAnchor()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        // Move reticle 30 cm along Z to (0.3, 0.4, -1.3) -> preview = 30 cm, accumulated total = 80 cm
+        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1.3f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val aimingThird = viewModel.uiState.value
+        assertEquals(50.0f, aimingThird.confirmedTotalDistance.inCentimeters, 1e-4f)
+        assertEquals(30.0f, aimingThird.previewDistance!!.inCentimeters, 1e-4f)
+        assertEquals("30.0 cm", aimingThird.previewDistanceText)
+        assertEquals("80.0 cm", aimingThird.displayedDistanceText)
+
+        // Anchor 3: confirms second segment (30 cm), confirmed total = 80 cm
+        viewModel.onPlaceAnchor()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val afterThird = viewModel.uiState.value
+        assertEquals(3, afterThird.anchors.size)
+        assertEquals(2, afterThird.rulerSegments.size)
+        assertEquals(50.0f, afterThird.rulerSegments[0].distance.inCentimeters, 1e-4f)
+        assertEquals(30.0f, afterThird.rulerSegments[1].distance.inCentimeters, 1e-4f)
+        assertEquals(80.0f, afterThird.confirmedTotalDistance.inCentimeters, 1e-4f)
+        assertEquals("80.0 cm", afterThird.displayedDistanceText)
+        assertEquals(3, events.size)
+
+        // Move reticle 40 cm along Y to (0.3, 0.8, -1.3) -> preview = 40 cm, accumulated total = 120 cm
+        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.8f, -1.3f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val aimingFourth = viewModel.uiState.value
+        assertEquals(40.0f, aimingFourth.previewDistance!!.inCentimeters, 1e-4f)
+        assertEquals("120.0 cm", aimingFourth.displayedDistanceText)
+
+        // Losing valid plane hit clears preview and falls back to confirmed accumulated distance (80.0 cm)
+        fakeArPort.emitHitResult(null)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val offPlane = viewModel.uiState.value
+        assertNull(offPlane.previewDistance)
+        assertNull(offPlane.previewDistanceText)
+        assertEquals("80.0 cm", offPlane.displayedDistanceText)
+        assertFalse(offPlane.canPlaceAnchor)
+
+        // Re-acquire plane hit and place Anchor 4 -> confirmed total = 120 cm
+        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.8f, -1.3f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onPlaceAnchor()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val afterFourth = viewModel.uiState.value
+        assertEquals(4, afterFourth.anchors.size)
+        assertEquals(3, afterFourth.rulerSegments.size)
+        assertEquals(120.0f, afterFourth.confirmedTotalDistance.inCentimeters, 1e-4f)
+        assertEquals("120.0 cm", afterFourth.displayedDistanceText)
+        assertEquals(4, events.size)
         collectJob.cancel()
     }
 }

@@ -27,6 +27,9 @@ data class RulerUiState(
     val rulerSegments: List<RulerSegment>
         get() = measurementState.segments
 
+    val latestAnchor: Anchor?
+        get() = measurementState.latestAnchor
+
     val isMeasuring: Boolean
         get() = measurementState.isMeasuring
 
@@ -41,11 +44,18 @@ data class RulerUiState(
         get() = hasCameraPermission && !hasValidHit
 
     /**
-     * Distance shown in the primary measurement card:
-     * confirmed Ruler Segment distance if present, otherwise active Preview Segment distance, else zero.
+     * Sum of all confirmed Ruler Segments in the current measurement.
+     */
+    val confirmedTotalDistance: Distance
+        get() = measurementState.totalDistance
+
+    /**
+     * Real-time accumulated distance shown in the summary card:
+     * confirmed Ruler Segments total plus active Preview Segment distance when aiming at a Detected Plane,
+     * falling back to confirmed total (or zero) when no valid preview is active.
      */
     val displayedDistance: Distance
-        get() = rulerSegments.firstOrNull()?.distance ?: previewDistance ?: Distance.ZERO
+        get() = confirmedTotalDistance + (previewDistance ?: Distance.ZERO)
 
     val displayedDistanceText: String
         get() = DistanceFormatter.format(displayedDistance)
