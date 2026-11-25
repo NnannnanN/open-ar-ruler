@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 
 /**
  * ViewModel managing the Ruler feature state.
@@ -77,17 +78,11 @@ class RulerViewModel(
     }
 
     fun onUndo() {
-        val nextState = measurementState.value.undo()
-        if (nextState != measurementState.value) {
-            measurementState.value = nextState
-        }
+        measurementState.update { it.undo() }
     }
 
     fun onClear() {
-        val nextState = measurementState.value.clear()
-        if (nextState != measurementState.value) {
-            measurementState.value = nextState
-        }
+        measurementState.update { it.clear() }
     }
 
     fun projectToScreen(position: Vector3D, viewport: ViewportSize): ScreenPosition? =

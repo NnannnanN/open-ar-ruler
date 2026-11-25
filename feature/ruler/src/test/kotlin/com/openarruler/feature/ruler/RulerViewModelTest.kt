@@ -325,18 +325,9 @@ class RulerViewModelTest {
         fakeArPort.emitTrackingState(TrackingState.READY)
 
         // Place 3 anchors (2 confirmed segments: 50 cm + 30 cm = 80 cm)
-        fakeArPort.emitHitResult(HitResult(p1))
-        testDispatcher.scheduler.advanceUntilIdle()
-        viewModel.onPlaceAnchor()
-
-        fakeArPort.emitHitResult(HitResult(p2))
-        testDispatcher.scheduler.advanceUntilIdle()
-        viewModel.onPlaceAnchor()
-
-        fakeArPort.emitHitResult(HitResult(p3))
-        testDispatcher.scheduler.advanceUntilIdle()
-        viewModel.onPlaceAnchor()
-        testDispatcher.scheduler.advanceUntilIdle()
+        placeAnchorAt(p1)
+        placeAnchorAt(p2)
+        placeAnchorAt(p3)
 
         assertTrue(viewModel.uiState.value.canUndo)
         assertTrue(viewModel.uiState.value.canClear)
@@ -393,14 +384,8 @@ class RulerViewModelTest {
         viewModel.onCameraPermissionResult(granted = true)
         fakeArPort.emitTrackingState(TrackingState.READY)
 
-        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
-        testDispatcher.scheduler.advanceUntilIdle()
-        viewModel.onPlaceAnchor()
-
-        fakeArPort.emitHitResult(HitResult(Vector3D(0.3f, 0.4f, -1f)))
-        testDispatcher.scheduler.advanceUntilIdle()
-        viewModel.onPlaceAnchor()
-        testDispatcher.scheduler.advanceUntilIdle()
+        placeAnchorAt(Vector3D(0f, 0f, -1f))
+        placeAnchorAt(Vector3D(0.3f, 0.4f, -1f))
 
         assertEquals(2, viewModel.uiState.value.anchors.size)
         assertTrue(viewModel.uiState.value.canClear)
@@ -419,5 +404,12 @@ class RulerViewModelTest {
         assertEquals("0.0 cm", cleared.displayedDistanceText)
         assertTrue(cleared.hasValidHit)
         assertTrue(cleared.canPlaceAnchor)
+    }
+
+    private fun placeAnchorAt(position: Vector3D) {
+        fakeArPort.emitHitResult(HitResult(position))
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onPlaceAnchor()
+        testDispatcher.scheduler.advanceUntilIdle()
     }
 }

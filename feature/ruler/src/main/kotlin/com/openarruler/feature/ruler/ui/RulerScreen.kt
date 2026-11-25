@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -336,21 +337,13 @@ fun BottomControlBar(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledIconButton(
+            SecondaryControlButton(
                 onClick = onUndo,
                 enabled = uiState.canUndo,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = Color(0x88424242),
-                    disabledContainerColor = Color(0x44212121),
-                ),
-                modifier = Modifier.testTag("button_undo"),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Undo,
-                    contentDescription = stringResource(R.string.action_undo),
-                    tint = if (uiState.canUndo) Color.White else Color.Gray,
-                )
-            }
+                icon = Icons.AutoMirrored.Filled.Undo,
+                contentDescription = stringResource(R.string.action_undo),
+                testTag = "button_undo",
+            )
 
             // Main Anchor Placement Button
             FilledIconButton(
@@ -373,21 +366,38 @@ fun BottomControlBar(
                 )
             }
 
-            FilledIconButton(
+            SecondaryControlButton(
                 onClick = onClear,
                 enabled = uiState.canClear,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = Color(0x88424242),
-                    disabledContainerColor = Color(0x44212121),
-                ),
-                modifier = Modifier.testTag("button_clear"),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = stringResource(R.string.action_clear),
-                    tint = if (uiState.canClear) Color.White else Color.Gray,
-                )
-            }
+                icon = Icons.Default.Delete,
+                contentDescription = stringResource(R.string.action_clear),
+                testTag = "button_clear",
+            )
         }
+    }
+}
+
+@Composable
+private fun SecondaryControlButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    icon: ImageVector,
+    contentDescription: String,
+    testTag: String,
+) {
+    FilledIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = Color(0x88424242),
+            disabledContainerColor = Color(0x44212121),
+        ),
+        modifier = Modifier.testTag(testTag),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = if (enabled) Color.White else Color.Gray,
+        )
     }
 }
