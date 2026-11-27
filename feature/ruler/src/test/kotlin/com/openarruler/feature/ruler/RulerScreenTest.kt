@@ -32,6 +32,7 @@ import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
 import com.openarruler.feature.ruler.ui.CameraPermissionContent
 import com.openarruler.feature.ruler.ui.RulerMeasurementContent
+import com.openarruler.feature.ruler.ui.RulerScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
@@ -916,5 +917,37 @@ class RulerScreenTest {
         composeTestRule.onNodeWithText(
             "Point the camera back at a scanned detected plane to recover tracking.",
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun rulerScreen_whenCameraPermissionNotRequired_entersMeasurementScreenWithoutOsCameraPermission() {
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(fakeArPort)
+        var requiresCameraPermission by mutableStateOf(true)
+
+        composeTestRule.setContent {
+            RulerScreen(
+                viewModel = viewModel,
+                requiresCameraPermission = requiresCameraPermission,
+            )
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("camera_permission_screen").assertIsDisplayed()
+
+        composeTestRule.runOnUiThread {
+            requiresCameraPermission = false
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("ruler_measurement_content").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("camera_permission_screen").assertDoesNotExist()
+
+        composeTestRule.runOnUiThread {
+            requiresCameraPermission = true
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("camera_permission_screen").assertIsDisplayed()
     }
 }

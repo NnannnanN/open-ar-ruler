@@ -3,11 +3,9 @@ package com.openarruler
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import com.openarruler.core.ar.ArCoreSessionAdapter
 import com.openarruler.feature.ruler.DeviceLocaleResolver
 import com.openarruler.feature.ruler.RulerViewModel
 import com.openarruler.feature.ruler.SharedPreferencesMeasurementUnitRepository
-import com.openarruler.feature.ruler.ui.RulerScreen
 
 /**
  * Main entry-point Activity.
@@ -20,18 +18,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Manual Dependency Injection per ADR-0004
-        val arSessionPort = ArCoreSessionAdapter(applicationContext)
+        // Manual Dependency Injection per ADR-0004; build-variant host isolates debug driver from release
+        val host = ArRulerHost(applicationContext)
         val unitRepository = SharedPreferencesMeasurementUnitRepository(applicationContext)
         val defaultCountryCode = DeviceLocaleResolver.resolveDeviceCountryCode()
         viewModel = RulerViewModel(
-            arSessionPort = arSessionPort,
+            arSessionPort = host.arSessionPort,
             unitRepository = unitRepository,
             defaultCountryCode = defaultCountryCode,
         )
 
         setContent {
-            RulerScreen(viewModel = viewModel)
+            host.Content(viewModel = viewModel)
         }
     }
 

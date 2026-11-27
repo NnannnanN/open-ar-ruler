@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,9 +82,11 @@ import kotlinx.coroutines.flow.emptyFlow
 fun RulerScreen(
     viewModel: RulerViewModel,
     modifier: Modifier = Modifier,
+    requiresCameraPermission: Boolean = true,
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val currentRequiresCameraPermission by rememberUpdatedState(requiresCameraPermission)
     val openLanguageSettings = {
         LanguageSettingsNavigator.openLanguageSettings(context)
     }
@@ -91,18 +94,19 @@ fun RulerScreen(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { isGranted ->
-        viewModel.onCameraPermissionResult(isGranted)
+        viewModel.onCameraPermissionResult(!currentRequiresCameraPermission || isGranted)
     }
 
     fun checkAndSyncPermission() {
-        val isGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.CAMERA,
-        ) == PackageManager.PERMISSION_GRANTED
+        val isGranted = !currentRequiresCameraPermission ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.CAMERA,
+            ) == PackageManager.PERMISSION_GRANTED
         viewModel.onCameraPermissionResult(isGranted)
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(requiresCameraPermission) {
         checkAndSyncPermission()
     }
 

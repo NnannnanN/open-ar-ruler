@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="debug_virtual_ar_toggle_button">仮想AR</string>
+    <string name="debug_panel_title">仮想ARデバッグドライバ</string>
+    <string name="debug_panel_close">デバッグパネルを閉じる</string>
+    <string name="debug_driver_enabled_label">仮想ARドライバを使用</string>
+    <string name="debug_section_planes">仮想検出平面</string>
+    <string name="debug_action_spawn_horizontal">水平面を生成</string>
+    <string name="debug_action_spawn_vertical">垂直面を生成</string>
+    <string name="debug_action_clear_planes">平面をクリア</string>
+    <string name="debug_action_simulate_tracking_lost">トラッキング喪失を模擬</string>
+    <string name="debug_section_camera">仮想カメラ (10 cm / 10°)</string>
+    <string name="debug_camera_left">-X</string>
+    <string name="debug_camera_right">+X</string>
+    <string name="debug_camera_forward">-Z</string>
+    <string name="debug_camera_back">+Z</string>
+    <string name="debug_camera_up">+Y</string>
+    <string name="debug_camera_down">-Y</string>
+    <string name="debug_camera_yaw_left">左旋回</string>
+    <string name="debug_camera_yaw_right">右旋回</string>
+    <string name="debug_camera_pitch_up">上向き</string>
+    <string name="debug_camera_pitch_down">下向き</string>
+    <string name="debug_section_scenarios">プリセットシナリオ</string>
+    <string name="debug_scenario_two_point">2点計測 (50cm)</string>
+    <string name="debug_scenario_polyline">折れ線計測 (100cm)</string>
+    <string name="debug_scenario_vertical_wall">垂直壁面 (80cm)</string>
+    <string name="debug_scenario_prev">前へ</string>
+    <string name="debug_scenario_next">次へ</string>
+    <string name="debug_scenario_progress">ステップ %1$d / %2$d</string>
+    <string name="debug_action_reset">ドライバをリセット</string>
+    <string name="debug_status_camera">カメラ: (%1$.2f, %2$.2f, %3$.2f)</string>
+    <string name="debug_status_hit">ヒット: (%1$.2f, %2$.2f, %3$.2f)</string>
+    <string name="debug_status_no_hit">ヒット: なし</string>
+</resources>
