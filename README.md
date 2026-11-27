@@ -52,6 +52,27 @@ Execute all verification checks (unit tests, Robolectric, linter):
 
 ---
 
+## Releases & Android Installation
+
+Installable signed Release APKs (`open-ar-ruler-vX.Y.Z.apk`) are published on [GitHub Releases](https://github.com/NnannnanN/open-ar-ruler/releases).
+
+### Publishing a New Release
+
+1. Open **Actions → Release → Run workflow**.
+2. Choose only the version bump level (`patch`, `minor`, or `major`) and run.
+3. The workflow automatically computes the next SemVer tag and Android `versionCode` from the latest `vX.Y.Z` tag, runs `./gradlew check`, builds and verifies the signed Release APK, creates the tag, and publishes the GitHub Release.
+
+### Release Keystore Signing (Optional)
+
+If all four GitHub Actions Secrets below are configured, the workflow signs the Release APK with your production keystore; otherwise it falls back to debug key signing so the APK remains immediately installable for verification:
+
+- `RELEASE_KEYSTORE_BASE64`: Base64-encoded `.jks` / `.keystore` file (`base64 -w0 release.jks`)
+- `RELEASE_KEYSTORE_PASSWORD`: Keystore password
+- `RELEASE_KEY_ALIAS`: Key alias
+- `RELEASE_KEY_PASSWORD`: Key password
+
+---
+
 ## License
 
 Licensed under the [Apache License, Version 2.0](LICENSE).

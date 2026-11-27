@@ -52,6 +52,27 @@ Kotlin、Jetpack Compose、Google ARCoreで構築された、プライバシー�
 
 ---
 
+## リリースと Android へのインストール
+
+インストール可能な署名済み Release APK（`open-ar-ruler-vX.Y.Z.apk`）は [GitHub Releases](https://github.com/NnannnanN/open-ar-ruler/releases) に公開されます。
+
+### 新しいリリースの作成
+
+1. **Actions → Release → Run workflow** を開きます。
+2. バージョン更新種別（`patch` / `minor` / `major`）だけを選択して実行します。
+3. 最新の `vX.Y.Z` タグから次の SemVer タグと Android `versionCode` を自動算出し、`./gradlew check`・署名済み Release APK のビルドと署名検証・タグ作成・GitHub Releases 公開まで自動で行います。
+
+### リリース用キーストア署名（任意）
+
+以下の 4 つの GitHub Actions Secrets がすべて設定されている場合は本番キーストアで署名され、未設定の場合はすぐインストール確認できるようデバッグ鍵で仮署名されます。
+
+- `RELEASE_KEYSTORE_BASE64`: Base64 エンコードした `.jks` / `.keystore` ファイル（`base64 -w0 release.jks`）
+- `RELEASE_KEYSTORE_PASSWORD`: キーストアパスワード
+- `RELEASE_KEY_ALIAS`: キーエイリアス
+- `RELEASE_KEY_PASSWORD`: キーパスワード
+
+---
+
 ## ライセンス
 
 [Apache License, Version 2.0](LICENSE) のもとで公開されています。
