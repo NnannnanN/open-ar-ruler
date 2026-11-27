@@ -4,7 +4,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-fun resolveNonBlank(propertyName: String, envName: String): String? {
+fun resolveNonBlank(
+    propertyName: String,
+    envName: String,
+): String? {
     val fromProperty = providers.gradleProperty(propertyName).orNull
     if (!fromProperty.isNullOrBlank()) {
         return fromProperty
