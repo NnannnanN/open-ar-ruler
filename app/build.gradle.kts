@@ -4,43 +4,47 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val appVersionName = providers.gradleProperty("versionName").orNull
-    ?.takeIf { it.isNotBlank() }
-    ?: System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() }
-    ?: "0.1.0"
-
-val rawVersionCode = providers.gradleProperty("versionCode").orNull
-    ?.takeIf { it.isNotBlank() }
-    ?: System.getenv("APP_VERSION_CODE")?.takeIf { it.isNotBlank() }
-
-val appVersionCode = if (rawVersionCode != null) {
-    rawVersionCode.toIntOrNull()?.takeIf { it > 0 }
-        ?: throw GradleException("Invalid versionCode '$rawVersionCode'. Must be a positive integer.")
-} else {
-    1
+fun resolveNonBlank(propertyName: String, envName: String): String? {
+    val fromProperty = providers.gradleProperty(propertyName).orNull
+    if (!fromProperty.isNullOrBlank()) {
+        return fromProperty
+    }
+    val fromEnv = System.getenv(envName)
+    return if (!fromEnv.isNullOrBlank()) fromEnv else null
 }
+
+val appVersionName = resolveNonBlank("versionName", "APP_VERSION_NAME") ?: "0.1.0"
+val rawVersionCode = resolveNonBlank("versionCode", "APP_VERSION_CODE")
+val appVersionCode =
+    if (rawVersionCode != null) {
+        val parsed = rawVersionCode.toIntOrNull()
+        if (parsed == null || parsed <= 0) {
+            throw GradleException("Invalid versionCode '$rawVersionCode'. Must be a positive integer.")
+        }
+        parsed
+    } else {
+        1
+    }
 
 val releaseKeystorePath = System.getenv("RELEASE_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
 val releaseKeystorePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
 val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")?.takeIf { it.isNotBlank() }
 val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
 
-val signingInputs = listOf(
-    releaseKeystorePath,
-    releaseKeystorePassword,
-    releaseKeyAlias,
-    releaseKeyPassword,
-)
+val signingInputs =
+    listOf(
+        releaseKeystorePath,
+        releaseKeystorePassword,
+        releaseKeyAlias,
+        releaseKeyPassword,
+    )
 val configuredSigningInputs = signingInputs.count { it != null }
 if (configuredSigningInputs in 1..3) {
-    throw GradleException(
-        "Incomplete release signing configuration ($configuredSigningInputs/4). " +
-            "Set all of RELEASE_KEYSTORE_PATH, RELEASE_KEYSTORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD.",
-    )
+    throw GradleException("Incomplete release signing configuration ($configuredSigningInputs/4).")
 }
 val hasReleaseSigning = configuredSigningInputs == 4
 if (hasReleaseSigning && !file(releaseKeystorePath!!).isFile) {
-    throw GradleException("Release keystore file not found at RELEASE_KEYSTORE_PATH='$releaseKeystorePath'.")
+    throw GradleException("Release keystore file not found at '$releaseKeystorePath'.")
 }
 
 android {
@@ -71,11 +75,12 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                signingConfigs.getByName("debug")
-            }
+            signingConfig =
+                if (hasReleaseSigning) {
+                    signingConfigs.getByName("release")
+                } else {
+                    signingConfigs.getByName("debug")
+                }
         }
     }
 
