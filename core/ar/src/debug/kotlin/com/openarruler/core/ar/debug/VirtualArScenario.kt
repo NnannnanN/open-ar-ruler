@@ -16,7 +16,6 @@ enum class VirtualArScenarioId {
  */
 data class VirtualArScenarioWaypoint(
     val cameraPose: VirtualCameraPose,
-    val expectedTarget: Vector3D,
 )
 
 /**
@@ -46,14 +45,12 @@ data class VirtualArScenario(
                 halfWidth = 2.0f,
                 halfExtent = 2.0f,
             )
-            val p1 = Vector3D(0.0f, 0.0f, -1.2f)
-            val p2 = Vector3D(0.5f, 0.0f, -1.2f)
             return VirtualArScenario(
                 id = VirtualArScenarioId.TWO_POINT_HORIZONTAL,
                 planes = listOf(plane),
                 waypoints = listOf(
-                    waypoint(cameraPosition = Vector3D(0.0f, 1.2f, 0.0f), target = p1),
-                    waypoint(cameraPosition = Vector3D(0.5f, 1.2f, 0.0f), target = p2),
+                    waypoint(cameraPosition = Vector3D(0.0f, 1.2f, 0.0f), target = Vector3D(0.0f, 0.0f, -1.2f)),
+                    waypoint(cameraPosition = Vector3D(0.5f, 1.2f, 0.0f), target = Vector3D(0.5f, 0.0f, -1.2f)),
                 ),
             )
         }
@@ -65,16 +62,13 @@ data class VirtualArScenario(
                 halfWidth = 2.0f,
                 halfExtent = 2.0f,
             )
-            val p1 = Vector3D(0.0f, 0.0f, -1.2f)
-            val p2 = Vector3D(0.6f, 0.0f, -1.2f)
-            val p3 = Vector3D(0.6f, 0.0f, -1.6f)
             return VirtualArScenario(
                 id = VirtualArScenarioId.POLYLINE_L_SHAPE,
                 planes = listOf(plane),
                 waypoints = listOf(
-                    waypoint(cameraPosition = Vector3D(0.0f, 1.2f, 0.0f), target = p1),
-                    waypoint(cameraPosition = Vector3D(0.6f, 1.2f, 0.0f), target = p2),
-                    waypoint(cameraPosition = Vector3D(0.6f, 1.2f, -0.4f), target = p3),
+                    waypoint(cameraPosition = Vector3D(0.0f, 1.2f, 0.0f), target = Vector3D(0.0f, 0.0f, -1.2f)),
+                    waypoint(cameraPosition = Vector3D(0.6f, 1.2f, 0.0f), target = Vector3D(0.6f, 0.0f, -1.2f)),
+                    waypoint(cameraPosition = Vector3D(0.6f, 1.2f, -0.4f), target = Vector3D(0.6f, 0.0f, -1.6f)),
                 ),
             )
         }
@@ -86,14 +80,12 @@ data class VirtualArScenario(
                 halfWidth = 2.0f,
                 halfExtent = 1.5f,
             )
-            val p1 = Vector3D(-0.4f, 1.2f, -1.5f)
-            val p2 = Vector3D(0.4f, 1.2f, -1.5f)
             return VirtualArScenario(
                 id = VirtualArScenarioId.VERTICAL_WALL,
                 planes = listOf(plane),
                 waypoints = listOf(
-                    waypoint(cameraPosition = Vector3D(-0.4f, 1.2f, 0.0f), target = p1),
-                    waypoint(cameraPosition = Vector3D(0.4f, 1.2f, 0.0f), target = p2),
+                    waypoint(cameraPosition = Vector3D(-0.4f, 1.2f, 0.0f), target = Vector3D(-0.4f, 1.2f, -1.5f)),
+                    waypoint(cameraPosition = Vector3D(0.4f, 1.2f, 0.0f), target = Vector3D(0.4f, 1.2f, -1.5f)),
                 ),
             )
         }
@@ -101,7 +93,6 @@ data class VirtualArScenario(
         private fun waypoint(cameraPosition: Vector3D, target: Vector3D): VirtualArScenarioWaypoint =
             VirtualArScenarioWaypoint(
                 cameraPose = VirtualCameraPose.lookingAt(cameraPosition, target),
-                expectedTarget = target,
             )
     }
 }

@@ -203,4 +203,47 @@ class VirtualArSessionDriverTest {
         assertFalse(state.isTrackingLostSimulated)
         assertEquals(VirtualCameraPose(), state.cameraPose)
     }
+
+    @Test
+    fun spawnHorizontalAfterVertical_reaimsSymmetricallyToHorizontalPlane() {
+        val driver = VirtualArSessionDriver()
+        driver.spawnVerticalPlane()
+        assertEquals(-1.5f, driver.currentHitResult.value!!.hitPosition.z, 0.001f)
+
+        driver.spawnHorizontalPlane()
+        val hit = driver.currentHitResult.value
+        assertNotNull(hit)
+        assertEquals(0f, hit!!.hitPosition.y, 0.001f)
+    }
+
+    @Test
+    fun spawnPlane_whenCameraCoincidesWithPlaneCenter_doesNotCrashAndCapturesPlane() {
+        val plane = VirtualPlane.horizontal()
+        val driver = VirtualArSessionDriver(
+            initialCameraPose = VirtualCameraPose(position = plane.center),
+        )
+
+        driver.spawnHorizontalPlane(plane)
+
+        assertEquals(TrackingState.READY, driver.trackingState.value)
+        val hit = driver.currentHitResult.value
+        assertNotNull(hit)
+        assertEquals(0f, hit!!.hitPosition.y, 0.001f)
+    }
+
+    @Test
+    fun projectSegmentToScreen_clipsPartiallyBehindCameraEdgesInsteadOfDroppingWholePlane() {
+        val driver = VirtualArSessionDriver()
+        driver.spawnHorizontalPlane()
+        val viewport = ViewportSize(width = 1000, height = 2000)
+
+        // Segment from in front of camera to behind camera should still project via near-plane clipping
+        val projected = driver.projectSegmentToScreen(
+            start = Vector3D(0f, 0f, -1.5f),
+            end = Vector3D(0f, 0f, 2.0f),
+            viewport = viewport,
+        )
+        assertNotNull(projected)
+        assertEquals(4, VirtualPlane.horizontal().corners().size)
+    }
 }

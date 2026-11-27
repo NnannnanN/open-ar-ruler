@@ -5,9 +5,9 @@
     <string name="debug_panel_close">Close Debug Panel</string>
     <string name="debug_driver_enabled_label">Use Virtual AR Driver</string>
     <string name="debug_section_planes">Virtual Detected Planes</string>
-    <string name="debug_action_spawn_horizontal">Horizontal Plane</string>
-    <string name="debug_action_spawn_vertical">Vertical Plane</string>
-    <string name="debug_action_clear_planes">Clear Planes</string>
+    <string name="debug_action_spawn_horizontal">Horizontal Detected Plane</string>
+    <string name="debug_action_spawn_vertical">Vertical Detected Plane</string>
+    <string name="debug_action_clear_planes">Clear Detected Planes</string>
     <string name="debug_action_simulate_tracking_lost">Simulate Tracking Lost</string>
     <string name="debug_section_camera">Virtual Camera (10 cm / 10°)</string>
     <string name="debug_camera_left">-X</string>
@@ -21,9 +21,9 @@
     <string name="debug_camera_pitch_up">Pitch +</string>
     <string name="debug_camera_pitch_down">Pitch -</string>
     <string name="debug_section_scenarios">Preset Scenarios</string>
-    <string name="debug_scenario_two_point">2-Point (50cm)</string>
+    <string name="debug_scenario_two_point">2-Anchor (50cm)</string>
     <string name="debug_scenario_polyline">Polyline (100cm)</string>
-    <string name="debug_scenario_vertical_wall">Vertical Wall (80cm)</string>
+    <string name="debug_scenario_vertical_wall">Vertical Plane (80cm)</string>
     <string name="debug_scenario_prev">Prev</string>
     <string name="debug_scenario_next">Next</string>
     <string name="debug_scenario_progress">Step %1$d / %2$d</string>

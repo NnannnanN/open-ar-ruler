@@ -40,12 +40,32 @@ data class VirtualPlane(
             VirtualPlaneOrientation.VERTICAL -> Vector3D(0f, 0f, 1f)
         }
 
+    fun corners(): List<Vector3D> = when (orientation) {
+        VirtualPlaneOrientation.HORIZONTAL -> listOf(
+            Vector3D(center.x - halfWidth, center.y, center.z - halfExtent),
+            Vector3D(center.x + halfWidth, center.y, center.z - halfExtent),
+            Vector3D(center.x + halfWidth, center.y, center.z + halfExtent),
+            Vector3D(center.x - halfWidth, center.y, center.z + halfExtent),
+        )
+        VirtualPlaneOrientation.VERTICAL -> listOf(
+            Vector3D(center.x - halfWidth, center.y - halfExtent, center.z),
+            Vector3D(center.x + halfWidth, center.y - halfExtent, center.z),
+            Vector3D(center.x + halfWidth, center.y + halfExtent, center.z),
+            Vector3D(center.x - halfWidth, center.y + halfExtent, center.z),
+        )
+    }
+
+    fun fallbackViewingCameraPosition(): Vector3D = when (orientation) {
+        VirtualPlaneOrientation.HORIZONTAL -> center + Vector3D(0f, 1.2f, 1.2f)
+        VirtualPlaneOrientation.VERTICAL -> center + Vector3D(0f, 0f, 1.5f)
+    }
+
     fun intersectRay(rayOrigin: Vector3D, rayDirection: Vector3D): VirtualRayHit? {
-        val denom = dot(rayDirection, normal)
+        val denom = rayDirection.dot(normal)
         if (abs(denom) < PARALLEL_EPSILON) return null
 
         val diff = center - rayOrigin
-        val t = dot(diff, normal) / denom
+        val t = diff.dot(normal) / denom
         if (t <= MIN_HIT_DISTANCE) return null
 
         val hitPoint = Vector3D(
@@ -95,8 +115,5 @@ data class VirtualPlane(
             halfWidth = halfWidth,
             halfExtent = halfExtent,
         )
-
-        private fun dot(a: Vector3D, b: Vector3D): Float =
-            a.x * b.x + a.y * b.y + a.z * b.z
     }
 }

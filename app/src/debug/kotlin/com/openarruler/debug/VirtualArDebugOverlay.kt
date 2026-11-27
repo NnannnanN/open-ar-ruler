@@ -58,6 +58,27 @@ import java.util.Locale
 
 private const val CAMERA_TRANSLATION_STEP_METERS = 0.1f
 private const val CAMERA_ROTATION_STEP_DEGREES = 10f
+private val PANEL_TOP_PADDING = 88.dp
+private val RETICLE_CLEARANCE = 32.dp
+private val PANEL_MIN_HEIGHT = 100.dp
+private val PANEL_MAX_HEIGHT = 240.dp
+
+/**
+ * Bundled actions exposed to the debug Virtual AR Driver control panel.
+ */
+data class VirtualArDebugActions(
+    val onToggleVirtualDriver: (Boolean) -> Unit,
+    val onSpawnHorizontalPlane: () -> Unit,
+    val onSpawnVerticalPlane: () -> Unit,
+    val onClearPlanes: () -> Unit,
+    val onMoveCamera: (dx: Float, dy: Float, dz: Float) -> Unit,
+    val onRotateCamera: (deltaYawDegrees: Float, deltaPitchDegrees: Float) -> Unit,
+    val onToggleTrackingLost: (Boolean) -> Unit,
+    val onSelectScenario: (VirtualArScenarioId) -> Unit,
+    val onNextScenarioWaypoint: () -> Unit,
+    val onPreviousScenarioWaypoint: () -> Unit,
+    val onResetDriver: () -> Unit,
+)
 
 /**
  * Debug-only overlay providing on-screen Virtual AR Driver controls and synthetic plane visualization.
@@ -67,18 +88,8 @@ private const val CAMERA_ROTATION_STEP_DEGREES = 10f
 fun VirtualArDebugOverlay(
     isVirtualDriverEnabled: Boolean,
     driverState: VirtualArDriverState,
-    onToggleVirtualDriver: (Boolean) -> Unit,
-    onSpawnHorizontalPlane: () -> Unit,
-    onSpawnVerticalPlane: () -> Unit,
-    onClearPlanes: () -> Unit,
-    onMoveCamera: (dx: Float, dy: Float, dz: Float) -> Unit,
-    onRotateCamera: (deltaYawDegrees: Float, deltaPitchDegrees: Float) -> Unit,
-    onToggleTrackingLost: (Boolean) -> Unit,
-    onSelectScenario: (VirtualArScenarioId) -> Unit,
-    onNextScenarioWaypoint: () -> Unit,
-    onPreviousScenarioWaypoint: () -> Unit,
-    onResetDriver: () -> Unit,
-    projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition?,
+    actions: VirtualArDebugActions,
+    projectSegmentToScreen: (Vector3D, Vector3D, ViewportSize) -> Pair<ScreenPosition, ScreenPosition>?,
     modifier: Modifier = Modifier,
 ) {
     var isPanelExpanded by remember { mutableStateOf(false) }
@@ -88,7 +99,7 @@ fun VirtualArDebugOverlay(
         if (isVirtualDriverEnabled && driverState.planes.isNotEmpty() && !driverState.isTrackingLostSimulated) {
             VirtualPlaneWireframeCanvas(
                 planes = driverState.planes,
-                projectToScreen = projectToScreen,
+                projectSegmentToScreen = projectSegmentToScreen,
             )
         }
 
@@ -118,27 +129,19 @@ fun VirtualArDebugOverlay(
                 )
             }
         } else {
-            val panelMaxHeight = (maxHeight * 0.44f).coerceAtLeast(180.dp).coerceAtMost(320.dp)
+            val availableAboveReticle = (maxHeight / 2f - PANEL_TOP_PADDING - RETICLE_CLEARANCE)
+                .coerceAtLeast(PANEL_MIN_HEIGHT)
+                .coerceAtMost(PANEL_MAX_HEIGHT)
             VirtualArDebugPanel(
                 isVirtualDriverEnabled = isVirtualDriverEnabled,
                 driverState = driverState,
+                actions = actions,
                 onClose = { isPanelExpanded = false },
-                onToggleVirtualDriver = onToggleVirtualDriver,
-                onSpawnHorizontalPlane = onSpawnHorizontalPlane,
-                onSpawnVerticalPlane = onSpawnVerticalPlane,
-                onClearPlanes = onClearPlanes,
-                onMoveCamera = onMoveCamera,
-                onRotateCamera = onRotateCamera,
-                onToggleTrackingLost = onToggleTrackingLost,
-                onSelectScenario = onSelectScenario,
-                onNextScenarioWaypoint = onNextScenarioWaypoint,
-                onPreviousScenarioWaypoint = onPreviousScenarioWaypoint,
-                onResetDriver = onResetDriver,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .padding(top = 88.dp, start = 12.dp, end = 12.dp)
-                    .heightIn(max = panelMaxHeight),
+                    .padding(top = PANEL_TOP_PADDING, start = 12.dp, end = 12.dp)
+                    .heightIn(max = availableAboveReticle),
             )
         }
     }
@@ -149,18 +152,8 @@ fun VirtualArDebugOverlay(
 private fun VirtualArDebugPanel(
     isVirtualDriverEnabled: Boolean,
     driverState: VirtualArDriverState,
+    actions: VirtualArDebugActions,
     onClose: () -> Unit,
-    onToggleVirtualDriver: (Boolean) -> Unit,
-    onSpawnHorizontalPlane: () -> Unit,
-    onSpawnVerticalPlane: () -> Unit,
-    onClearPlanes: () -> Unit,
-    onMoveCamera: (dx: Float, dy: Float, dz: Float) -> Unit,
-    onRotateCamera: (deltaYawDegrees: Float, deltaPitchDegrees: Float) -> Unit,
-    onToggleTrackingLost: (Boolean) -> Unit,
-    onSelectScenario: (VirtualArScenarioId) -> Unit,
-    onNextScenarioWaypoint: () -> Unit,
-    onPreviousScenarioWaypoint: () -> Unit,
-    onResetDriver: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -212,7 +205,7 @@ private fun VirtualArDebugPanel(
                 )
                 Switch(
                     checked = isVirtualDriverEnabled,
-                    onCheckedChange = onToggleVirtualDriver,
+                    onCheckedChange = actions.onToggleVirtualDriver,
                     modifier = Modifier.testTag("debug_toggle_virtual_driver"),
                 )
             }
@@ -254,24 +247,24 @@ private fun VirtualArDebugPanel(
                 CompactActionButton(
                     label = stringResource(R.string.debug_action_spawn_horizontal),
                     enabled = isVirtualDriverEnabled,
-                    onClick = onSpawnHorizontalPlane,
+                    onClick = actions.onSpawnHorizontalPlane,
                     testTag = "debug_spawn_horizontal_plane",
                 )
                 CompactActionButton(
                     label = stringResource(R.string.debug_action_spawn_vertical),
                     enabled = isVirtualDriverEnabled,
-                    onClick = onSpawnVerticalPlane,
+                    onClick = actions.onSpawnVerticalPlane,
                     testTag = "debug_spawn_vertical_plane",
                 )
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_action_clear_planes),
                     enabled = isVirtualDriverEnabled,
-                    onClick = onClearPlanes,
+                    onClick = actions.onClearPlanes,
                     testTag = "debug_clear_planes",
                 )
                 FilterChip(
                     selected = driverState.isTrackingLostSimulated,
-                    onClick = { onToggleTrackingLost(!driverState.isTrackingLostSimulated) },
+                    onClick = { actions.onToggleTrackingLost(!driverState.isTrackingLostSimulated) },
                     enabled = isVirtualDriverEnabled,
                     label = {
                         Text(
@@ -294,61 +287,61 @@ private fun VirtualArDebugPanel(
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_camera_left),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onMoveCamera(-CAMERA_TRANSLATION_STEP_METERS, 0f, 0f) },
+                    onClick = { actions.onMoveCamera(-CAMERA_TRANSLATION_STEP_METERS, 0f, 0f) },
                     testTag = "debug_camera_move_left",
                 )
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_camera_right),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onMoveCamera(CAMERA_TRANSLATION_STEP_METERS, 0f, 0f) },
+                    onClick = { actions.onMoveCamera(CAMERA_TRANSLATION_STEP_METERS, 0f, 0f) },
                     testTag = "debug_camera_move_right",
                 )
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_camera_forward),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onMoveCamera(0f, 0f, -CAMERA_TRANSLATION_STEP_METERS) },
+                    onClick = { actions.onMoveCamera(0f, 0f, -CAMERA_TRANSLATION_STEP_METERS) },
                     testTag = "debug_camera_move_forward",
                 )
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_camera_back),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onMoveCamera(0f, 0f, CAMERA_TRANSLATION_STEP_METERS) },
+                    onClick = { actions.onMoveCamera(0f, 0f, CAMERA_TRANSLATION_STEP_METERS) },
                     testTag = "debug_camera_move_back",
                 )
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_camera_up),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onMoveCamera(0f, CAMERA_TRANSLATION_STEP_METERS, 0f) },
+                    onClick = { actions.onMoveCamera(0f, CAMERA_TRANSLATION_STEP_METERS, 0f) },
                     testTag = "debug_camera_move_up",
                 )
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_camera_down),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onMoveCamera(0f, -CAMERA_TRANSLATION_STEP_METERS, 0f) },
+                    onClick = { actions.onMoveCamera(0f, -CAMERA_TRANSLATION_STEP_METERS, 0f) },
                     testTag = "debug_camera_move_down",
                 )
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_camera_yaw_left),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onRotateCamera(-CAMERA_ROTATION_STEP_DEGREES, 0f) },
+                    onClick = { actions.onRotateCamera(-CAMERA_ROTATION_STEP_DEGREES, 0f) },
                     testTag = "debug_camera_yaw_left",
                 )
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_camera_yaw_right),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onRotateCamera(CAMERA_ROTATION_STEP_DEGREES, 0f) },
+                    onClick = { actions.onRotateCamera(CAMERA_ROTATION_STEP_DEGREES, 0f) },
                     testTag = "debug_camera_yaw_right",
                 )
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_camera_pitch_up),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onRotateCamera(0f, CAMERA_ROTATION_STEP_DEGREES) },
+                    onClick = { actions.onRotateCamera(0f, CAMERA_ROTATION_STEP_DEGREES) },
                     testTag = "debug_camera_pitch_up",
                 )
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_camera_pitch_down),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onRotateCamera(0f, -CAMERA_ROTATION_STEP_DEGREES) },
+                    onClick = { actions.onRotateCamera(0f, -CAMERA_ROTATION_STEP_DEGREES) },
                     testTag = "debug_camera_pitch_down",
                 )
             }
@@ -364,19 +357,19 @@ private fun VirtualArDebugPanel(
                 CompactActionButton(
                     label = stringResource(R.string.debug_scenario_two_point),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onSelectScenario(VirtualArScenarioId.TWO_POINT_HORIZONTAL) },
+                    onClick = { actions.onSelectScenario(VirtualArScenarioId.TWO_POINT_HORIZONTAL) },
                     testTag = "debug_scenario_two_point",
                 )
                 CompactActionButton(
                     label = stringResource(R.string.debug_scenario_polyline),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onSelectScenario(VirtualArScenarioId.POLYLINE_L_SHAPE) },
+                    onClick = { actions.onSelectScenario(VirtualArScenarioId.POLYLINE_L_SHAPE) },
                     testTag = "debug_scenario_polyline",
                 )
                 CompactActionButton(
                     label = stringResource(R.string.debug_scenario_vertical_wall),
                     enabled = isVirtualDriverEnabled,
-                    onClick = { onSelectScenario(VirtualArScenarioId.VERTICAL_WALL) },
+                    onClick = { actions.onSelectScenario(VirtualArScenarioId.VERTICAL_WALL) },
                     testTag = "debug_scenario_vertical_wall",
                 )
             }
@@ -389,13 +382,13 @@ private fun VirtualArDebugPanel(
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_scenario_prev),
                     enabled = isVirtualDriverEnabled && driverState.canStepScenarioBackward,
-                    onClick = onPreviousScenarioWaypoint,
+                    onClick = actions.onPreviousScenarioWaypoint,
                     testTag = "debug_scenario_prev",
                 )
                 CompactActionButton(
                     label = stringResource(R.string.debug_scenario_next),
                     enabled = isVirtualDriverEnabled && driverState.canStepScenarioForward,
-                    onClick = onNextScenarioWaypoint,
+                    onClick = actions.onNextScenarioWaypoint,
                     testTag = "debug_scenario_next",
                 )
                 if (driverState.activeScenario != null && driverState.totalWaypoints > 0) {
@@ -413,7 +406,7 @@ private fun VirtualArDebugPanel(
                 CompactOutlinedButton(
                     label = stringResource(R.string.debug_action_reset),
                     enabled = isVirtualDriverEnabled,
-                    onClick = onResetDriver,
+                    onClick = actions.onResetDriver,
                     testTag = "debug_driver_reset",
                 )
             }
@@ -472,7 +465,7 @@ private fun CompactOutlinedButton(
 @Composable
 private fun VirtualPlaneWireframeCanvas(
     planes: List<VirtualPlane>,
-    projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition?,
+    projectSegmentToScreen: (Vector3D, Vector3D, ViewportSize) -> Pair<ScreenPosition, ScreenPosition>?,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -486,40 +479,21 @@ private fun VirtualPlaneWireframeCanvas(
                     VirtualPlaneOrientation.HORIZONTAL -> Color(0x4480CBC4)
                     VirtualPlaneOrientation.VERTICAL -> Color(0x44CE93D8)
                 }
-                val corners = planeCorners(plane).map { projectToScreen(it, viewport) }
-                if (corners.all { it != null }) {
-                    val offsets = corners.map { Offset(it!!.x, it.y) }
-                    for (i in offsets.indices) {
-                        val next = (i + 1) % offsets.size
+                val corners = plane.corners()
+                for (i in corners.indices) {
+                    val startWorld = corners[i]
+                    val endWorld = corners[(i + 1) % corners.size]
+                    val projected = projectSegmentToScreen(startWorld, endWorld, viewport)
+                    if (projected != null) {
                         drawLine(
                             color = color,
-                            start = offsets[i],
-                            end = offsets[next],
+                            start = Offset(projected.first.x, projected.first.y),
+                            end = Offset(projected.second.x, projected.second.y),
                             strokeWidth = 2.dp.toPx(),
                         )
                     }
                 }
             }
         }
-    }
-}
-
-private fun planeCorners(plane: VirtualPlane): List<Vector3D> {
-    val c = plane.center
-    val hw = plane.halfWidth
-    val he = plane.halfExtent
-    return when (plane.orientation) {
-        VirtualPlaneOrientation.HORIZONTAL -> listOf(
-            Vector3D(c.x - hw, c.y, c.z - he),
-            Vector3D(c.x + hw, c.y, c.z - he),
-            Vector3D(c.x + hw, c.y, c.z + he),
-            Vector3D(c.x - hw, c.y, c.z + he),
-        )
-        VirtualPlaneOrientation.VERTICAL -> listOf(
-            Vector3D(c.x - hw, c.y - he, c.z),
-            Vector3D(c.x + hw, c.y - he, c.z),
-            Vector3D(c.x + hw, c.y + he, c.z),
-            Vector3D(c.x - hw, c.y + he, c.z),
-        )
     }
 }

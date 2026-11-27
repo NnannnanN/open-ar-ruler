@@ -42,25 +42,11 @@ class VirtualArSessionDriver(
     val driverState: StateFlow<VirtualArDriverState> = _driverState.asStateFlow()
 
     fun spawnHorizontalPlane(plane: VirtualPlane = VirtualPlane.horizontal()) {
-        upsertPlane(plane)
-        if (findClosestHit(cameraPose, planes) == null) {
-            cameraPose = VirtualCameraPose.lookingAt(
-                cameraPosition = cameraPose.position,
-                target = plane.center,
-                verticalFovDegrees = cameraPose.verticalFovDegrees,
-            )
-        }
-        recomputeState()
+        spawnAndAimAtPlane(plane)
     }
 
     fun spawnVerticalPlane(plane: VirtualPlane = VirtualPlane.vertical()) {
-        upsertPlane(plane)
-        cameraPose = VirtualCameraPose.lookingAt(
-            cameraPosition = cameraPose.position,
-            target = plane.center,
-            verticalFovDegrees = cameraPose.verticalFovDegrees,
-        )
-        recomputeState()
+        spawnAndAimAtPlane(plane)
     }
 
     fun clearPlanes() {
@@ -99,23 +85,9 @@ class VirtualArSessionDriver(
         recomputeState()
     }
 
-    fun stepScenarioForward(): Boolean {
-        val scenario = activeScenario ?: return false
-        if (currentWaypointIndex >= scenario.waypoints.lastIndex) return false
-        currentWaypointIndex += 1
-        cameraPose = scenario.waypoints[currentWaypointIndex].cameraPose
-        recomputeState()
-        return true
-    }
+    fun stepScenarioForward(): Boolean = stepScenario(delta = 1)
 
-    fun stepScenarioBackward(): Boolean {
-        val scenario = activeScenario ?: return false
-        if (currentWaypointIndex <= 0) return false
-        currentWaypointIndex -= 1
-        cameraPose = scenario.waypoints[currentWaypointIndex].cameraPose
-        recomputeState()
-        return true
-    }
+    fun stepScenarioBackward(): Boolean = stepScenario(delta = -1)
 
     fun reset() {
         cameraPose = initialCameraPose
@@ -136,6 +108,15 @@ class VirtualArSessionDriver(
         return cameraPose.projectToScreen(position, viewport)
     }
 
+    fun projectSegmentToScreen(
+        start: Vector3D,
+        end: Vector3D,
+        viewport: ViewportSize,
+    ): Pair<ScreenPosition, ScreenPosition>? {
+        if (isDestroyed) return null
+        return cameraPose.projectSegmentToScreen(start, end, viewport)
+    }
+
     override fun resume() {
         if (isDestroyed) return
         recomputeState()
@@ -150,6 +131,31 @@ class VirtualArSessionDriver(
         _trackingState.value = TrackingState.UNINITIALIZED
         _currentHitResult.value = null
         publishDriverState()
+    }
+
+    private fun spawnAndAimAtPlane(plane: VirtualPlane) {
+        upsertPlane(plane)
+        val safeCameraPos = if (cameraPose.position.distanceTo(plane.center) <= MIN_AIM_DISTANCE_METERS) {
+            plane.fallbackViewingCameraPosition()
+        } else {
+            cameraPose.position
+        }
+        cameraPose = VirtualCameraPose.lookingAt(
+            cameraPosition = safeCameraPos,
+            target = plane.center,
+            verticalFovDegrees = cameraPose.verticalFovDegrees,
+        )
+        recomputeState()
+    }
+
+    private fun stepScenario(delta: Int): Boolean {
+        val scenario = activeScenario ?: return false
+        val nextIndex = currentWaypointIndex + delta
+        if (nextIndex !in scenario.waypoints.indices) return false
+        currentWaypointIndex = nextIndex
+        cameraPose = scenario.waypoints[currentWaypointIndex].cameraPose
+        recomputeState()
+        return true
     }
 
     private fun upsertPlane(plane: VirtualPlane) {
@@ -208,5 +214,9 @@ class VirtualArSessionDriver(
         return activePlanes
             .mapNotNull { it.intersectRay(origin, direction) }
             .minByOrNull { it.distance }
+    }
+
+    companion object {
+        private const val MIN_AIM_DISTANCE_METERS = 0.05f
     }
 }

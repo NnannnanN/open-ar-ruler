@@ -83,6 +83,7 @@ fun RulerScreen(
     viewModel: RulerViewModel,
     modifier: Modifier = Modifier,
     requiresCameraPermission: Boolean = true,
+    projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition? = viewModel::projectToScreen,
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
@@ -134,7 +135,7 @@ fun RulerScreen(
                 onClear = viewModel::onClear,
                 onToggleMeasurementUnit = viewModel::onToggleMeasurementUnit,
                 onOpenLanguageSettings = openLanguageSettings,
-                projectToScreen = viewModel::projectToScreen,
+                projectToScreen = projectToScreen,
             )
         }
     }

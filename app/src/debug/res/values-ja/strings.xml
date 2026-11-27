@@ -5,9 +5,9 @@
     <string name="debug_panel_close">デバッグパネルを閉じる</string>
     <string name="debug_driver_enabled_label">仮想ARドライバを使用</string>
     <string name="debug_section_planes">仮想検出平面</string>
-    <string name="debug_action_spawn_horizontal">水平面を生成</string>
-    <string name="debug_action_spawn_vertical">垂直面を生成</string>
-    <string name="debug_action_clear_planes">平面をクリア</string>
+    <string name="debug_action_spawn_horizontal">水平検出平面を生成</string>
+    <string name="debug_action_spawn_vertical">垂直検出平面を生成</string>
+    <string name="debug_action_clear_planes">検出平面をクリア</string>
     <string name="debug_action_simulate_tracking_lost">トラッキング喪失を模擬</string>
     <string name="debug_section_camera">仮想カメラ (10 cm / 10°)</string>
     <string name="debug_camera_left">-X</string>
@@ -21,9 +21,9 @@
     <string name="debug_camera_pitch_up">上向き</string>
     <string name="debug_camera_pitch_down">下向き</string>
     <string name="debug_section_scenarios">プリセットシナリオ</string>
-    <string name="debug_scenario_two_point">2点計測 (50cm)</string>
+    <string name="debug_scenario_two_point">2アンカー計測 (50cm)</string>
     <string name="debug_scenario_polyline">折れ線計測 (100cm)</string>
-    <string name="debug_scenario_vertical_wall">垂直壁面 (80cm)</string>
+    <string name="debug_scenario_vertical_wall">垂直検出平面 (80cm)</string>
     <string name="debug_scenario_prev">前へ</string>
     <string name="debug_scenario_next">次へ</string>
     <string name="debug_scenario_progress">ステップ %1$d / %2$d</string>

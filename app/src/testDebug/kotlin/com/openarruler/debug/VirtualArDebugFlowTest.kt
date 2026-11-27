@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -177,6 +178,24 @@ class VirtualArDebugFlowTest {
         composeTestRule.onNodeWithTag("debug_drawer_toggle").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("debug_driver_panel").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "en")
+    fun expandedDebugPanel_doesNotOccludeCenterReticle() {
+        mountDebugHost()
+
+        composeTestRule.onNodeWithTag("debug_drawer_toggle").performClick()
+        composeTestRule.onNodeWithTag("debug_toggle_virtual_driver").performClick()
+        composeTestRule.waitForIdle()
+
+        val panelBounds = composeTestRule.onNodeWithTag("debug_driver_panel").getUnclippedBoundsInRoot()
+        val reticleBounds = composeTestRule.onNodeWithTag("reticle_canvas").getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "Expected debug panel bottom (${panelBounds.bottom}) to stay above reticle top (${reticleBounds.top})",
+            panelBounds.bottom <= reticleBounds.top,
+        )
     }
 
     private fun parseStringKeys(file: File): Set<String> {

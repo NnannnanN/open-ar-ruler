@@ -69,7 +69,7 @@ data class VirtualCameraPose(
     fun projectToScreen(worldPosition: Vector3D, viewport: ViewportSize): ScreenPosition? {
         val relative = worldPosition - position
         val forward = forwardVector()
-        val depth = dot(relative, forward)
+        val depth = relative.dot(forward)
         if (depth <= MIN_PROJECTION_DEPTH) return null
 
         val right = rightVector()
@@ -78,12 +78,60 @@ data class VirtualCameraPose(
         val aspect = viewport.width.toFloat() / viewport.height.toFloat()
         val halfWidthAtUnit = halfHeightAtUnit * aspect
 
-        val ndcX = dot(relative, right) / (depth * halfWidthAtUnit)
-        val ndcY = dot(relative, up) / (depth * halfHeightAtUnit)
+        val ndcX = relative.dot(right) / (depth * halfWidthAtUnit)
+        val ndcY = relative.dot(up) / (depth * halfHeightAtUnit)
 
         return ScreenPosition(
             x = (0.5f + 0.5f * ndcX) * viewport.width,
             y = (0.5f - 0.5f * ndcY) * viewport.height,
+        )
+    }
+
+    /**
+     * Projects a 3D line segment to 2D screen coordinates, clipping against the near plane
+     * so partially behind-camera edges remain visible.
+     */
+    fun projectSegmentToScreen(
+        start: Vector3D,
+        end: Vector3D,
+        viewport: ViewportSize,
+    ): Pair<ScreenPosition, ScreenPosition>? {
+        val forward = forwardVector()
+        val depthStart = (start - position).dot(forward)
+        val depthEnd = (end - position).dot(forward)
+
+        if (depthStart <= MIN_PROJECTION_DEPTH && depthEnd <= MIN_PROJECTION_DEPTH) {
+            return null
+        }
+
+        val clippedStart = if (depthStart <= MIN_PROJECTION_DEPTH) {
+            interpolateAtNearPlane(start, end, depthStart, depthEnd)
+        } else {
+            start
+        }
+        val clippedEnd = if (depthEnd <= MIN_PROJECTION_DEPTH) {
+            interpolateAtNearPlane(end, start, depthEnd, depthStart)
+        } else {
+            end
+        }
+
+        val screenStart = projectToScreen(clippedStart, viewport) ?: return null
+        val screenEnd = projectToScreen(clippedEnd, viewport) ?: return null
+        return screenStart to screenEnd
+    }
+
+    private fun interpolateAtNearPlane(
+        behind: Vector3D,
+        inFront: Vector3D,
+        depthBehind: Float,
+        depthInFront: Float,
+    ): Vector3D {
+        val targetDepth = MIN_PROJECTION_DEPTH + NEAR_CLIP_EPSILON
+        val t = ((targetDepth - depthBehind) / (depthInFront - depthBehind)).coerceIn(0f, 1f)
+        return Vector3D(
+            x = behind.x + (inFront.x - behind.x) * t,
+            y = behind.y + (inFront.y - behind.y) * t,
+            z = behind.z + (inFront.z - behind.z) * t,
         )
     }
 
@@ -94,6 +142,7 @@ data class VirtualCameraPose(
         const val MIN_PITCH_DEGREES = -85f
         const val MAX_PITCH_DEGREES = 85f
         private const val MIN_PROJECTION_DEPTH = 0.01f
+        private const val NEAR_CLIP_EPSILON = 0.005f
 
         fun lookingAt(
             cameraPosition: Vector3D,
@@ -129,8 +178,5 @@ data class VirtualCameraPose(
         private fun toRadians(degrees: Float): Double = degrees.toDouble() * PI / 180.0
 
         private fun toDegrees(radians: Double): Double = radians * 180.0 / PI
-
-        private fun dot(a: Vector3D, b: Vector3D): Float =
-            a.x * b.x + a.y * b.y + a.z * b.z
     }
 }
