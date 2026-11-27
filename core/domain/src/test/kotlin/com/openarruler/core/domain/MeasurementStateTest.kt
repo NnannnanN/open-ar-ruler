@@ -191,4 +191,104 @@ class MeasurementStateTest {
         assertFalse(cleared.canClear)
         assertTrue(cleared.canPlaceAnchor)
     }
+
+    @Test
+    fun `tracking loss suspends measuring state while preserving anchors and blocking mutations`() {
+        val p1 = Vector3D(0.0f, 0.0f, -1.0f)
+        val p2 = Vector3D(0.3f, 0.4f, -1.0f) // 50 cm
+        val previewTarget = Vector3D(0.3f, 0.4f, -1.3f)
+
+        val measuring = MeasurementState.Idle
+            .placeAnchor(p1)
+            .placeAnchor(p2)
+
+        assertFalse(measuring.isSuspended)
+
+        val suspended = assertInstanceOf(
+            MeasurementState.Suspended::class.java,
+            measuring.onTrackingStateChanged(TrackingState.LOST),
+        )
+
+        assertTrue(suspended.isSuspended)
+        assertFalse(suspended.canPlaceAnchor)
+        assertFalse(suspended.canUndo)
+        assertFalse(suspended.canClear)
+        assertEquals(2, suspended.anchors.size)
+        assertEquals(1, suspended.segments.size)
+        assertEquals(50.0f, suspended.totalDistance.inCentimeters, 1e-4f)
+        assertEquals("anchor-2", suspended.latestAnchor?.id)
+        assertNull(suspended.previewDistanceTo(previewTarget))
+        assertEquals(50.0f, suspended.totalDistanceWithPreview(previewTarget).inCentimeters, 1e-4f)
+
+        // Mutations are blocked while suspended
+        assertEquals(suspended, suspended.placeAnchor(previewTarget))
+        assertEquals(suspended, suspended.undo())
+        assertEquals(suspended, suspended.clear())
+    }
+
+    @Test
+    fun `tracking recovery restores measuring state automatically with preserved anchors`() {
+        val p1 = Vector3D(0.0f, 0.0f, -1.0f)
+        val p2 = Vector3D(0.3f, 0.4f, -1.0f) // 50 cm
+        val p3 = Vector3D(0.3f, 0.4f, -1.3f) // +30 cm
+
+        val measuring = MeasurementState.Idle
+            .placeAnchor(p1)
+            .placeAnchor(p2)
+
+        val suspended = measuring.onTrackingStateChanged(TrackingState.LOST)
+        val resumed = assertInstanceOf(
+            MeasurementState.Measuring::class.java,
+            suspended.onTrackingStateChanged(TrackingState.READY),
+        )
+
+        assertFalse(resumed.isSuspended)
+        assertTrue(resumed.isMeasuring)
+        assertTrue(resumed.canPlaceAnchor)
+        assertTrue(resumed.canUndo)
+        assertTrue(resumed.canClear)
+        assertEquals(2, resumed.anchors.size)
+        assertEquals(1, resumed.segments.size)
+        assertEquals(50.0f, resumed.totalDistance.inCentimeters, 1e-4f)
+        assertEquals(30.0f, resumed.previewDistanceTo(p3)!!.inCentimeters, 1e-4f)
+
+        // Measurement can continue normally after recovery
+        val continued = assertInstanceOf(MeasurementState.Measuring::class.java, resumed.placeAnchor(p3))
+        assertEquals(3, continued.anchors.size)
+        assertEquals(80.0f, continued.totalDistance.inCentimeters, 1e-4f)
+    }
+
+    @Test
+    fun `tracking loss from idle suspends and restores to idle on recovery`() {
+        val suspended = assertInstanceOf(
+            MeasurementState.Suspended::class.java,
+            MeasurementState.Idle.onTrackingStateChanged(TrackingState.LOST),
+        )
+
+        assertTrue(suspended.isSuspended)
+        assertFalse(suspended.isMeasuring)
+        assertFalse(suspended.canPlaceAnchor)
+        assertTrue(suspended.anchors.isEmpty())
+
+        val recoveredViaSearching = suspended.onTrackingStateChanged(TrackingState.SEARCHING)
+        assertEquals(MeasurementState.Idle, recoveredViaSearching)
+
+        val recoveredViaReady = suspended.onTrackingStateChanged(TrackingState.READY)
+        assertEquals(MeasurementState.Idle, recoveredViaReady)
+    }
+
+    @Test
+    fun `searching state preserves measuring state without entering suspended`() {
+        val p1 = Vector3D(0.0f, 0.0f, -1.0f)
+        val measuring = MeasurementState.Idle.placeAnchor(p1)
+
+        val whileSearching = assertInstanceOf(
+            MeasurementState.Measuring::class.java,
+            measuring.onTrackingStateChanged(TrackingState.SEARCHING),
+        )
+
+        assertFalse(whileSearching.isSuspended)
+        assertEquals(1, whileSearching.anchors.size)
+        assertEquals(p1, whileSearching.anchors.first().position)
+    }
 }

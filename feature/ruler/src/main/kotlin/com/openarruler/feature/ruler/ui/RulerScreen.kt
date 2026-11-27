@@ -20,9 +20,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -33,10 +38,15 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,9 +71,12 @@ import com.openarruler.core.domain.MeasurementUnit
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
 import com.openarruler.feature.ruler.LanguageSettingsNavigator
+import com.openarruler.feature.ruler.MeasurementResultSharer
+import com.openarruler.feature.ruler.MeasurementSummaryFormatter
 import com.openarruler.feature.ruler.R
 import com.openarruler.feature.ruler.RulerUiState
 import com.openarruler.feature.ruler.RulerViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -195,11 +208,44 @@ fun RulerMeasurementContent(
     projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition? = { _, _ -> null },
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
+    var showShareDialog by remember { mutableStateOf(false) }
+    var showCopiedFeedback by remember { mutableStateOf(false) }
+    var copyFeedbackVersion by remember { mutableIntStateOf(0) }
+
     LaunchedEffect(anchorPlacedEvents) {
         anchorPlacedEvents.collect {
             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
         }
+    }
+
+    LaunchedEffect(copyFeedbackVersion) {
+        if (copyFeedbackVersion > 0) {
+            showCopiedFeedback = true
+            delay(2500L)
+            showCopiedFeedback = false
+        }
+    }
+
+    val buildSummaryText = {
+        MeasurementSummaryFormatter.format(
+            context = context,
+            measurement = uiState.measurementState.measurement,
+            unit = uiState.measurementUnit,
+        )
+    }
+
+    val copyCurrentSummary = {
+        val summary = buildSummaryText()
+        if (MeasurementResultSharer.copyToClipboard(context, summary)) {
+            copyFeedbackVersion++
+        }
+    }
+
+    val shareCurrentSummary = {
+        val summary = buildSummaryText()
+        MeasurementResultSharer.shareResult(context, summary)
     }
 
     Box(modifier = modifier.fillMaxSize().testTag("ruler_measurement_content")) {
@@ -216,7 +262,7 @@ fun RulerMeasurementContent(
             modifier = Modifier.align(Alignment.Center),
         )
 
-        // Top HUD: measurement unit toggle, language settings shortcut, and tracking state banner
+        // Top HUD: measurement unit toggle, language settings shortcut, tracking state banner, and copy feedback
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -242,14 +288,24 @@ fun RulerMeasurementContent(
             TrackingStateBanner(
                 trackingState = uiState.trackingState,
             )
+
+            if (showCopiedFeedback) {
+                CopiedFeedbackBanner()
+            }
         }
 
-        // Plane Scan Guidance prompting user when reticle is not snapped to a plane
-        if (uiState.showScanGuidance) {
+        // Tracking Loss Warning Guidance takes precedence over Plane Scan Guidance
+        if (uiState.showTrackingLostWarning) {
+            TrackingLostGuidanceCard(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 144.dp, start = 24.dp, end = 24.dp),
+            )
+        } else if (uiState.showScanGuidance) {
             PlaneScanGuidanceCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 120.dp, start = 24.dp, end = 24.dp),
+                    .padding(bottom = 144.dp, start = 24.dp, end = 24.dp),
             )
         }
 
@@ -259,10 +315,31 @@ fun RulerMeasurementContent(
             onPlaceAnchor = onPlaceAnchor,
             onUndo = onUndo,
             onClear = onClear,
+            onCopyResult = copyCurrentSummary,
+            onOpenShareDialog = {
+                if (uiState.canShareResult) {
+                    showShareDialog = true
+                }
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 32.dp, start = 16.dp, end = 16.dp),
         )
+
+        if (showShareDialog && uiState.canShareResult) {
+            ShareResultDialog(
+                summaryText = buildSummaryText(),
+                onCopy = {
+                    copyCurrentSummary()
+                    showShareDialog = false
+                },
+                onShareViaApps = {
+                    shareCurrentSummary()
+                    showShareDialog = false
+                },
+                onDismiss = { showShareDialog = false },
+            )
+        }
     }
 }
 
@@ -389,42 +466,182 @@ fun TrackingStateBanner(
     }
 }
 
+/**
+ * Warning guidance card shown when spatial tracking is lost while preserving existing Anchors.
+ */
+@Composable
+fun TrackingLostGuidanceCard(
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.testTag("tracking_lost_warning"),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xE6B71C1C)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.WarningAmber,
+                contentDescription = null,
+                tint = Color(0xFFFFD54F),
+                modifier = Modifier.size(24.dp),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.tracking_lost_warning_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                )
+                Text(
+                    text = stringResource(R.string.tracking_lost_warning_message),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CopiedFeedbackBanner(
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.testTag("copied_feedback_banner"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xE61B5E20)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = null,
+                tint = Color(0xFF81C784),
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.feedback_copied_to_clipboard),
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+fun ShareResultDialog(
+    summaryText: String,
+    onCopy: () -> Unit,
+    onShareViaApps: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier.testTag("share_result_dialog"),
+        title = {
+            Text(text = stringResource(R.string.share_result_dialog_title))
+        },
+        text = {
+            Text(
+                text = summaryText,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("share_result_summary_text"),
+            )
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = onCopy,
+                    modifier = Modifier.testTag("dialog_button_copy_result"),
+                ) {
+                    Text(text = stringResource(R.string.action_copy_result))
+                }
+                Button(
+                    onClick = onShareViaApps,
+                    modifier = Modifier.testTag("dialog_button_share_via_apps"),
+                ) {
+                    Text(text = stringResource(R.string.action_share_via_apps))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dialog_button_close"),
+            ) {
+                Text(text = stringResource(R.string.action_close))
+            }
+        },
+    )
+}
+
 @Composable
 fun BottomControlBar(
     uiState: RulerUiState,
     onPlaceAnchor: () -> Unit = {},
     onUndo: () -> Unit = {},
     onClear: () -> Unit = {},
+    onCopyResult: () -> Unit = {},
+    onOpenShareDialog: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Accumulated Distance Summary Card
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xCC000000)),
-            modifier = Modifier.testTag("distance_card"),
+        // Accumulated Distance Summary Card with one-tap Copy and Share Result controls
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            SecondaryControlButton(
+                onClick = onCopyResult,
+                enabled = uiState.canShareResult,
+                icon = Icons.Default.ContentCopy,
+                contentDescription = stringResource(R.string.action_copy_result),
+                testTag = "button_copy_result",
+            )
+
+            Card(
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xCC000000)),
+                modifier = Modifier.testTag("distance_card"),
             ) {
-                Text(
-                    text = stringResource(R.string.measurement_total_distance_label),
-                    color = Color.LightGray,
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.testTag("total_distance_label"),
-                )
-                Text(
-                    text = uiState.displayedDistanceText,
-                    color = Color.White,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.testTag("total_distance_value"),
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.measurement_total_distance_label),
+                        color = Color.LightGray,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.testTag("total_distance_label"),
+                    )
+                    Text(
+                        text = uiState.displayedDistanceText,
+                        color = Color.White,
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("total_distance_value"),
+                    )
+                }
             }
+
+            SecondaryControlButton(
+                onClick = onOpenShareDialog,
+                enabled = uiState.canShareResult,
+                icon = Icons.Default.Share,
+                contentDescription = stringResource(R.string.action_share_result),
+                testTag = "button_share_result",
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))

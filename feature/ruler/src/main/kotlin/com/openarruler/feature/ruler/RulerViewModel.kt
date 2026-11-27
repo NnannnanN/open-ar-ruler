@@ -50,20 +50,21 @@ class RulerViewModel(
         measurementState,
         measurementUnit,
     ) { hasPermission, trackingState, hitResult, measurement, unit ->
+        val effectiveMeasurement = measurement.onTrackingStateChanged(trackingState)
         val hasValidHit = hasPermission &&
             trackingState == TrackingState.READY &&
             hitResult != null &&
             hitResult.isPlaneTracked
         val currentHitPosition = hitResult?.takeIf { hasValidHit }?.hitPosition
-        val previewDistance = measurement.previewDistanceTo(currentHitPosition)
-        val displayedDistance = measurement.totalDistanceWithPreview(currentHitPosition)
+        val previewDistance = effectiveMeasurement.previewDistanceTo(currentHitPosition)
+        val displayedDistance = effectiveMeasurement.totalDistanceWithPreview(currentHitPosition)
 
         RulerUiState(
             hasCameraPermission = hasPermission,
             trackingState = trackingState,
             hasValidHit = hasValidHit,
             currentHitPosition = currentHitPosition,
-            measurementState = measurement,
+            measurementState = effectiveMeasurement,
             measurementUnit = unit,
             previewDistance = previewDistance,
             displayedDistance = displayedDistance,
@@ -75,6 +76,7 @@ class RulerViewModel(
             hasCameraPermission = false,
             trackingState = arSessionPort.trackingState.value,
             hasValidHit = false,
+            measurementState = MeasurementState.Idle.onTrackingStateChanged(arSessionPort.trackingState.value),
             measurementUnit = initialMeasurementUnit,
         ),
     )
@@ -92,10 +94,12 @@ class RulerViewModel(
     }
 
     fun onUndo() {
+        if (!uiState.value.canUndo) return
         measurementState.update { it.undo() }
     }
 
     fun onClear() {
+        if (!uiState.value.canClear) return
         measurementState.update { it.clear() }
     }
 

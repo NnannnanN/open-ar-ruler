@@ -15,4 +15,17 @@
     <string name="unit_toggle_imperial">in / ft</string>
     <string name="guidance_aim_at_plane">Aim reticle at a detected plane, or scan more detected planes</string>
     <string name="measurement_total_distance_label">Total</string>
+    <string name="tracking_lost_warning_title">Tracking Lost</string>
+    <string name="tracking_lost_warning_message">Your anchors are safely preserved. Point the camera back at the scanned detected plane to resume.</string>
+    <string name="action_copy_result">Copy Result</string>
+    <string name="action_share_result">Share Result</string>
+    <string name="action_share_via_apps">Share via Apps</string>
+    <string name="action_close">Close</string>
+    <string name="share_result_dialog_title">Measurement Result</string>
+    <string name="share_summary_title">AR Ruler Measurement</string>
+    <string name="share_summary_total">Total: %1$s</string>
+    <string name="share_summary_segment">Ruler Segment %1$d: %2$s</string>
+    <string name="share_clipboard_label">AR Ruler Measurement</string>
+    <string name="share_chooser_title">Share Measurement Result</string>
+    <string name="feedback_copied_to_clipboard">Copied measurement result to clipboard</string>
 </resources>

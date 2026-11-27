@@ -43,12 +43,25 @@ data class RulerUiState(
     val canClear: Boolean
         get() = measurementState.canClear
 
+    val canShareResult: Boolean
+        get() = rulerSegments.isNotEmpty()
+
+    val isTrackingLost: Boolean
+        get() = measurementState.isSuspended || trackingState == TrackingState.LOST
+
+    /**
+     * Whether tracking-loss recovery warning guidance should be shown to the user.
+     */
+    val showTrackingLostWarning: Boolean
+        get() = hasCameraPermission && isTrackingLost
+
     /**
      * Whether plane scan guidance should be shown to user.
-     * Displayed when camera permission is granted but reticle is not locked onto a detected plane.
+     * Displayed when camera permission is granted, tracking is not lost,
+     * and reticle is not locked onto a detected plane.
      */
     val showScanGuidance: Boolean
-        get() = hasCameraPermission && !hasValidHit
+        get() = hasCameraPermission && !hasValidHit && !isTrackingLost
 
     /**
      * Sum of all confirmed Ruler Segments in the current measurement.

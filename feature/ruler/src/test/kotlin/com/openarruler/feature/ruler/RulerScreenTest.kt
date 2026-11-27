@@ -1,5 +1,8 @@
 package com.openarruler.feature.ruler
 
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -30,10 +33,13 @@ import com.openarruler.core.domain.Vector3D
 import com.openarruler.feature.ruler.ui.CameraPermissionContent
 import com.openarruler.feature.ruler.ui.RulerMeasurementContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class RulerScreenTest {
@@ -705,5 +711,191 @@ class RulerScreenTest {
 
         composeTestRule.onNodeWithTag("button_language_settings").assertIsDisplayed().performClick()
         assertEquals(1, languageSettingsClicks)
+    }
+
+    @Test
+    fun whenNoConfirmedSegments_copyAndShareButtonsAreDisabled() {
+        val singleAnchor = Anchor("anchor-1", Vector3D(0f, 0f, -1f))
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            trackingState = TrackingState.READY,
+            hasValidHit = true,
+            currentHitPosition = Vector3D(0.2f, 0f, -1f),
+            measurementState = MeasurementState.Measuring(PolylineMeasurement(listOf(singleAnchor))),
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(uiState = state)
+        }
+
+        composeTestRule.onNodeWithTag("button_copy_result").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_share_result").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun headless_trackingLossAndRecovery_preservesAnchorsShowsWarningAndResumesAutomatically() {
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(arSessionPort = fakeArPort)
+        viewModel.onCameraPermissionResult(granted = true)
+
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f) // 50.0 cm
+        val p3 = Vector3D(0.3f, 0.4f, -1.3f) // +30.0 cm
+
+        fakeArPort.setScreenProjection(p1, ScreenPosition(100f, 200f))
+        fakeArPort.setScreenProjection(p2, ScreenPosition(200f, 250f))
+        fakeArPort.setScreenProjection(p3, ScreenPosition(300f, 300f))
+        fakeArPort.setScreenProjection(p1.midpointTo(p2), ScreenPosition(150f, 225f))
+        fakeArPort.setScreenProjection(p2.midpointTo(p3), ScreenPosition(250f, 275f))
+
+        composeTestRule.setContent {
+            val uiState = viewModel.uiState.collectAsState().value
+            RulerMeasurementContent(
+                uiState = uiState,
+                anchorPlacedEvents = viewModel.anchorPlacedEvents,
+                onPlaceAnchor = viewModel::onPlaceAnchor,
+                onUndo = viewModel::onUndo,
+                onClear = viewModel::onClear,
+                projectToScreen = viewModel::projectToScreen,
+            )
+        }
+
+        // 1. Place 2 anchors (50.0 cm confirmed)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(p1, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        fakeArPort.emitHitResult(HitResult(p2, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("tracking_lost_warning").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("button_copy_result").assertIsEnabled()
+        composeTestRule.onNodeWithTag("button_share_result").assertIsEnabled()
+
+        // 2. Tracking lost -> preserves anchors, disables mutating controls, shows warning card instead of scan guidance
+        fakeArPort.emitTrackingState(TrackingState.LOST)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("tracking_lost_warning").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("plane_scan_guidance").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_undo").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_clear").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("button_copy_result").assertIsEnabled()
+        composeTestRule.onNodeWithTag("button_share_result").assertIsEnabled()
+        composeTestRule.onNodeWithTag("anchor_anchor-1").assertExists()
+        composeTestRule.onNodeWithTag("anchor_anchor-2").assertExists()
+        composeTestRule.onNodeWithTag("segment_distance_label_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("50.0 cm")
+
+        // 3. Tracking recovers -> warning disappears, controls and preview resume automatically
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(p3, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("tracking_lost_warning").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsEnabled()
+        composeTestRule.onNodeWithTag("button_undo").assertIsEnabled()
+        composeTestRule.onNodeWithTag("button_clear").assertIsEnabled()
+        composeTestRule.onNodeWithTag("preview_segment_canvas").assertExists()
+        composeTestRule.onNodeWithTag("preview_distance_label").assertTextEquals("30.0 cm")
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("80.0 cm")
+
+        // 4. Continue placing anchor 3 after recovery
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("anchor_anchor-3").assertExists()
+        composeTestRule.onNodeWithTag("segment_distance_label_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals("80.0 cm")
+    }
+
+    @Test
+    fun headless_resultSharing_oneTapCopyAndShareDialogWorkEndToEnd() {
+        val app = RuntimeEnvironment.getApplication()
+        val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(
+            arSessionPort = fakeArPort,
+            defaultCountryCode = "JP",
+        )
+        viewModel.onCameraPermissionResult(granted = true)
+
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f) // 50.0 cm
+        val p3 = Vector3D(0.3f, 0.4f, -1.3f) // 30.0 cm -> total 80.0 cm
+
+        composeTestRule.setContent {
+            val uiState = viewModel.uiState.collectAsState().value
+            RulerMeasurementContent(
+                uiState = uiState,
+                anchorPlacedEvents = viewModel.anchorPlacedEvents,
+                onPlaceAnchor = viewModel::onPlaceAnchor,
+                onUndo = viewModel::onUndo,
+                onClear = viewModel::onClear,
+                onToggleMeasurementUnit = viewModel::onToggleMeasurementUnit,
+                projectToScreen = viewModel::projectToScreen,
+            )
+        }
+
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(p1, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        fakeArPort.emitHitResult(HitResult(p2, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        fakeArPort.emitHitResult(HitResult(p3, isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        val expectedSummary =
+            "AR Ruler Measurement\nTotal: 80.0 cm\n- Ruler Segment 1: 50.0 cm\n- Ruler Segment 2: 30.0 cm"
+
+        // 1. One-tap copy button writes summary to clipboard and displays feedback
+        composeTestRule.onNodeWithTag("button_copy_result").assertIsEnabled().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(expectedSummary, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        composeTestRule.onNodeWithTag("copied_feedback_banner").assertIsDisplayed()
+
+        // 2. Share button opens Share Result Dialog with formatted summary
+        composeTestRule.onNodeWithTag("button_share_result").assertIsEnabled().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("share_result_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("share_result_summary_text").assertTextEquals(expectedSummary)
+
+        // 3. Copy inside dialog copies and dismisses dialog
+        composeTestRule.onNodeWithTag("dialog_button_copy_result").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("share_result_dialog").assertDoesNotExist()
+        assertEquals(expectedSummary, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+
+        // 4. Share via system share sheet inside dialog launches ACTION_CHOOSER intent
+        composeTestRule.onNodeWithTag("button_share_result").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("dialog_button_share_via_apps").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("share_result_dialog").assertDoesNotExist()
+        val chooserIntent = shadowOf(app).nextStartedActivity
+        assertNotNull(chooserIntent)
+        assertEquals(Intent.ACTION_CHOOSER, chooserIntent.action)
+        @Suppress("DEPRECATION")
+        val targetIntent = chooserIntent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+        assertEquals(Intent.ACTION_SEND, targetIntent?.action)
+        assertEquals(expectedSummary, targetIntent?.getStringExtra(Intent.EXTRA_TEXT))
     }
 }

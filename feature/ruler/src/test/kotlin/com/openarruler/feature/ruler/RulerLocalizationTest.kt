@@ -135,4 +135,54 @@ class RulerLocalizationTest {
         composeTestRule.onNodeWithTag("total_distance_value").assertTextEquals(expectedToggledDistance)
         composeTestRule.onNodeWithTag("button_toggle_unit").assertTextEquals(expectedToggledUnitLabel)
     }
+
+    @Test
+    @Config(qualifiers = "ja")
+    fun japaneseLocale_rendersTrackingLostWarningAndShareDialogInJapaneseWithIndependentUnit() {
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(
+            arSessionPort = fakeArPort,
+            unitRepository = InMemoryMeasurementUnitRepository(),
+            defaultCountryCode = "US",
+        )
+        viewModel.onCameraPermissionResult(granted = true)
+
+        composeTestRule.setContent {
+            val uiState = viewModel.uiState.collectAsState().value
+            RulerMeasurementContent(
+                uiState = uiState,
+                onPlaceAnchor = viewModel::onPlaceAnchor,
+                onToggleMeasurementUnit = viewModel::onToggleMeasurementUnit,
+            )
+        }
+
+        // Place 2 anchors (0.254 m = 10.0 in)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f), isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        fakeArPort.emitHitResult(HitResult(Vector3D(0.254f, 0f, -1f), isPlaneTracked = true))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("button_place_anchor").performClick()
+        composeTestRule.waitForIdle()
+
+        // Tracking lost shows Japanese warning card
+        fakeArPort.emitTrackingState(TrackingState.LOST)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("tracking_lost_warning").assertIsDisplayed()
+        composeTestRule.onNodeWithText("トラッキングが喪失しました").assertIsDisplayed()
+
+        // Open share dialog -> Japanese template with Imperial units (ADR-0005)
+        composeTestRule.onNodeWithTag("button_share_result").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("share_result_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("計測結果").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("share_result_summary_text").assertTextEquals(
+            "AR定規 計測結果\n合計: 10.0 in\n- 定規セグメント 1: 10.0 in",
+        )
+    }
 }

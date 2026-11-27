@@ -3,6 +3,7 @@ package com.openarruler.feature.ruler
 import com.openarruler.core.ar.FakeArSessionPort
 import com.openarruler.core.ar.HitResult
 import com.openarruler.core.domain.InMemoryMeasurementUnitRepository
+import com.openarruler.core.domain.MeasurementState
 import com.openarruler.core.domain.MeasurementUnit
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
@@ -496,6 +497,129 @@ class RulerViewModelTest {
         assertEquals(MeasurementUnit.METRIC, repository.loadSavedUnit())
         assertEquals("25.4 cm", vm.uiState.value.previewDistanceText)
         assertEquals("25.4 cm", vm.uiState.value.displayedDistanceText)
+    }
+
+    @Test
+    fun trackingLoss_preservesAnchorsSuspendsOperationsAndShowsTrackingLostWarning() = runTest {
+        val events = mutableListOf<Unit>()
+        val collectJob = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.anchorPlacedEvents.collect { events.add(it) }
+        }
+
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f) // 50.0 cm
+
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        placeAnchorAt(p1)
+        placeAnchorAt(p2)
+        assertEquals(2, events.size)
+
+        // Tracking lost while a hit position was previously present
+        fakeArPort.emitTrackingState(TrackingState.LOST)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val lostState = viewModel.uiState.value
+        assertTrue(lostState.measurementState is MeasurementState.Suspended)
+        assertTrue(lostState.isTrackingLost)
+        assertTrue(lostState.showTrackingLostWarning)
+        assertFalse(lostState.showScanGuidance)
+        assertFalse(lostState.hasValidHit)
+        assertFalse(lostState.canPlaceAnchor)
+        assertFalse(lostState.canUndo)
+        assertFalse(lostState.canClear)
+        assertTrue(lostState.canShareResult)
+        assertEquals(2, lostState.anchors.size)
+        assertEquals(1, lostState.rulerSegments.size)
+        assertNull(lostState.previewDistance)
+        assertEquals("50.0 cm", lostState.displayedDistanceText)
+
+        // Attempted mutations during tracking loss are safely ignored
+        viewModel.onPlaceAnchor()
+        viewModel.onUndo()
+        viewModel.onClear()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val stillProtected = viewModel.uiState.value
+        assertEquals(2, stillProtected.anchors.size)
+        assertEquals(1, stillProtected.rulerSegments.size)
+        assertEquals(2, events.size)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun trackingRecovery_automaticallyResumesMeasurementWithPreservedAnchors() = runTest {
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f) // 50.0 cm
+        val p3 = Vector3D(0.3f, 0.4f, -1.3f) // +30.0 cm
+
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        placeAnchorAt(p1)
+        placeAnchorAt(p2)
+
+        // Transition: READY -> LOST -> SEARCHING -> READY
+        fakeArPort.emitTrackingState(TrackingState.LOST)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isTrackingLost)
+
+        fakeArPort.emitTrackingState(TrackingState.SEARCHING)
+        fakeArPort.emitHitResult(null)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val searchingState = viewModel.uiState.value
+        assertFalse(searchingState.isTrackingLost)
+        assertFalse(searchingState.showTrackingLostWarning)
+        assertTrue(searchingState.showScanGuidance)
+        assertTrue(searchingState.measurementState is MeasurementState.Measuring)
+        assertEquals(2, searchingState.anchors.size)
+        assertFalse(searchingState.canPlaceAnchor)
+        assertTrue(searchingState.canUndo)
+        assertTrue(searchingState.canClear)
+
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(p3, isPlaneTracked = true))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val recoveredState = viewModel.uiState.value
+        assertFalse(recoveredState.isTrackingLost)
+        assertFalse(recoveredState.showTrackingLostWarning)
+        assertFalse(recoveredState.showScanGuidance)
+        assertTrue(recoveredState.canPlaceAnchor)
+        assertEquals(2, recoveredState.anchors.size)
+        assertEquals("30.0 cm", recoveredState.previewDistanceText)
+        assertEquals("80.0 cm", recoveredState.displayedDistanceText)
+
+        // Placing 3rd anchor works seamlessly after recovery
+        viewModel.onPlaceAnchor()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(3, viewModel.uiState.value.anchors.size)
+        assertEquals(2, viewModel.uiState.value.rulerSegments.size)
+        assertEquals("80.0 cm", viewModel.uiState.value.displayedDistanceText)
+    }
+
+    @Test
+    fun canShareResult_isEnabledOnlyWhenAtLeastOneRulerSegmentIsConfirmed() = runTest {
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        fakeArPort.emitHitResult(HitResult(Vector3D(0f, 0f, -1f)))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.canShareResult)
+
+        // 1 anchor -> 0 confirmed segments
+        viewModel.onPlaceAnchor()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.canShareResult)
+
+        // 2 anchors -> 1 confirmed segment
+        placeAnchorAt(Vector3D(0.3f, 0.4f, -1f))
+        assertTrue(viewModel.uiState.value.canShareResult)
+
+        // Clear -> disabled again
+        viewModel.onClear()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.canShareResult)
     }
 
     private fun placeAnchorAt(position: Vector3D) {
