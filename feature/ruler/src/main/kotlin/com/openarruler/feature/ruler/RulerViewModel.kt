@@ -81,12 +81,21 @@ class RulerViewModel(
         ),
     )
 
+    private fun currentEffectiveMeasurementState(): MeasurementState =
+        measurementState.value.onTrackingStateChanged(arSessionPort.trackingState.value)
+
     fun onPlaceAnchor() {
         val currentUiState = uiState.value
-        if (!currentUiState.canPlaceAnchor) return
+        val effectiveState = currentEffectiveMeasurementState()
+        if (arSessionPort.trackingState.value != TrackingState.READY ||
+            !effectiveState.canPlaceAnchor ||
+            !currentUiState.canPlaceAnchor
+        ) {
+            return
+        }
         val hitPosition = currentUiState.currentHitPosition ?: return
 
-        val nextState = measurementState.value.placeAnchor(hitPosition)
+        val nextState = effectiveState.placeAnchor(hitPosition)
         if (nextState != measurementState.value) {
             measurementState.value = nextState
             _anchorPlacedEvents.tryEmit(Unit)
@@ -94,12 +103,14 @@ class RulerViewModel(
     }
 
     fun onUndo() {
-        if (!uiState.value.canUndo) return
+        val effectiveState = currentEffectiveMeasurementState()
+        if (!effectiveState.canUndo) return
         measurementState.update { it.undo() }
     }
 
     fun onClear() {
-        if (!uiState.value.canClear) return
+        val effectiveState = currentEffectiveMeasurementState()
+        if (!effectiveState.canClear) return
         measurementState.update { it.clear() }
     }
 

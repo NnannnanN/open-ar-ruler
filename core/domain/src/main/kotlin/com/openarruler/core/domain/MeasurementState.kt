@@ -23,7 +23,12 @@ sealed interface MeasurementState {
 
     fun clear(): MeasurementState
 
-    fun onTrackingStateChanged(trackingState: TrackingState): MeasurementState
+    fun onTrackingStateChanged(trackingState: TrackingState): MeasurementState =
+        if (trackingState == TrackingState.LOST) {
+            Suspended(measurement = measurement)
+        } else {
+            this
+        }
 
     fun previewDistanceTo(targetPosition: Vector3D?): Distance? =
         measurement.previewDistanceTo(targetPosition)
@@ -45,13 +50,6 @@ sealed interface MeasurementState {
         override fun undo(): MeasurementState = this
 
         override fun clear(): MeasurementState = this
-
-        override fun onTrackingStateChanged(trackingState: TrackingState): MeasurementState =
-            if (trackingState == TrackingState.LOST) {
-                Suspended(measurement = PolylineMeasurement.EMPTY)
-            } else {
-                this
-            }
     }
 
     data class Measuring(
@@ -82,13 +80,6 @@ sealed interface MeasurementState {
         }
 
         override fun clear(): MeasurementState = Idle
-
-        override fun onTrackingStateChanged(trackingState: TrackingState): MeasurementState =
-            if (trackingState == TrackingState.LOST) {
-                Suspended(measurement = measurement)
-            } else {
-                this
-            }
     }
 
     data class Suspended(
@@ -112,7 +103,7 @@ sealed interface MeasurementState {
 
         override fun onTrackingStateChanged(trackingState: TrackingState): MeasurementState =
             when {
-                trackingState == TrackingState.LOST -> this
+                trackingState == TrackingState.LOST || trackingState == TrackingState.UNINITIALIZED -> this
                 measurement.anchors.isEmpty() -> Idle
                 else -> Measuring(measurement = measurement)
             }

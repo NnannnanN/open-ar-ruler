@@ -17,6 +17,7 @@
     <string name="measurement_total_distance_label">Total</string>
     <string name="tracking_lost_warning_title">Tracking Lost</string>
     <string name="tracking_lost_warning_message">Your anchors are safely preserved. Point the camera back at the scanned detected plane to resume.</string>
+    <string name="tracking_lost_warning_message_empty">Point the camera back at a scanned detected plane to recover tracking.</string>
     <string name="action_copy_result">Copy Result</string>
     <string name="action_share_result">Share Result</string>
     <string name="action_share_via_apps">Share via Apps</string>

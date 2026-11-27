@@ -17,6 +17,7 @@
     <string name="measurement_total_distance_label">合計</string>
     <string name="tracking_lost_warning_title">トラッキングが喪失しました</string>
     <string name="tracking_lost_warning_message">配置済みのアンカーは保護されています。スキャン済みの検出平面にカメラを戻すと計測が自動再開されます。</string>
+    <string name="tracking_lost_warning_message_empty">スキャン済みの検出平面にカメラを戻すとトラッキングが復帰します。</string>
     <string name="action_copy_result">結果をコピー</string>
     <string name="action_share_result">結果を共有</string>
     <string name="action_share_via_apps">他のアプリで共有</string>

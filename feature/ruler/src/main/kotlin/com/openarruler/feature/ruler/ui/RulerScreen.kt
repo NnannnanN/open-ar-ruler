@@ -20,14 +20,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -38,7 +36,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -231,7 +228,7 @@ fun RulerMeasurementContent(
     val buildSummaryText = {
         MeasurementSummaryFormatter.format(
             context = context,
-            measurement = uiState.measurementState.measurement,
+            measurement = uiState.polylineMeasurement,
             unit = uiState.measurementUnit,
         )
     }
@@ -294,37 +291,39 @@ fun RulerMeasurementContent(
             }
         }
 
-        // Tracking Loss Warning Guidance takes precedence over Plane Scan Guidance
-        if (uiState.showTrackingLostWarning) {
-            TrackingLostGuidanceCard(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 144.dp, start = 24.dp, end = 24.dp),
-            )
-        } else if (uiState.showScanGuidance) {
-            PlaneScanGuidanceCard(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 144.dp, start = 24.dp, end = 24.dp),
-            )
-        }
-
-        // Bottom Controls
-        BottomControlBar(
-            uiState = uiState,
-            onPlaceAnchor = onPlaceAnchor,
-            onUndo = onUndo,
-            onClear = onClear,
-            onCopyResult = copyCurrentSummary,
-            onOpenShareDialog = {
-                if (uiState.canShareResult) {
-                    showShareDialog = true
-                }
-            },
+        // Bottom HUD: Guidance cards stacked above BottomControlBar so they never overlap
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .padding(bottom = 32.dp, start = 16.dp, end = 16.dp),
-        )
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (uiState.showTrackingLostWarning) {
+                TrackingLostGuidanceCard(
+                    hasPreservedAnchors = uiState.hasPreservedAnchors,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+            } else if (uiState.showScanGuidance) {
+                PlaneScanGuidanceCard(
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+            }
+
+            BottomControlBar(
+                uiState = uiState,
+                onPlaceAnchor = onPlaceAnchor,
+                onUndo = onUndo,
+                onClear = onClear,
+                onCopyResult = copyCurrentSummary,
+                onOpenShareDialog = {
+                    if (uiState.canShareResult) {
+                        showShareDialog = true
+                    }
+                },
+            )
+        }
 
         if (showShareDialog && uiState.canShareResult) {
             ShareResultDialog(
@@ -467,12 +466,20 @@ fun TrackingStateBanner(
 }
 
 /**
- * Warning guidance card shown when spatial tracking is lost while preserving existing Anchors.
+ * Warning guidance card shown when spatial tracking is lost.
+ * Adapts messaging depending on whether placed Anchors are currently being preserved.
  */
 @Composable
 fun TrackingLostGuidanceCard(
+    hasPreservedAnchors: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val messageRes = if (hasPreservedAnchors) {
+        R.string.tracking_lost_warning_message
+    } else {
+        R.string.tracking_lost_warning_message_empty
+    }
+
     Card(
         modifier = modifier.testTag("tracking_lost_warning"),
         shape = RoundedCornerShape(12.dp),
@@ -497,90 +504,13 @@ fun TrackingLostGuidanceCard(
                     color = Color.White,
                 )
                 Text(
-                    text = stringResource(R.string.tracking_lost_warning_message),
+                    text = stringResource(messageRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White,
                 )
             }
         }
     }
-}
-
-@Composable
-private fun CopiedFeedbackBanner(
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier.testTag("copied_feedback_banner"),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xE61B5E20)),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.CheckCircle,
-                contentDescription = null,
-                tint = Color(0xFF81C784),
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = stringResource(R.string.feedback_copied_to_clipboard),
-                color = Color.White,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-}
-
-@Composable
-fun ShareResultDialog(
-    summaryText: String,
-    onCopy: () -> Unit,
-    onShareViaApps: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = modifier.testTag("share_result_dialog"),
-        title = {
-            Text(text = stringResource(R.string.share_result_dialog_title))
-        },
-        text = {
-            Text(
-                text = summaryText,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.testTag("share_result_summary_text"),
-            )
-        },
-        confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
-                    onClick = onCopy,
-                    modifier = Modifier.testTag("dialog_button_copy_result"),
-                ) {
-                    Text(text = stringResource(R.string.action_copy_result))
-                }
-                Button(
-                    onClick = onShareViaApps,
-                    modifier = Modifier.testTag("dialog_button_share_via_apps"),
-                ) {
-                    Text(text = stringResource(R.string.action_share_via_apps))
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("dialog_button_close"),
-            ) {
-                Text(text = stringResource(R.string.action_close))
-            }
-        },
-    )
 }
 
 @Composable

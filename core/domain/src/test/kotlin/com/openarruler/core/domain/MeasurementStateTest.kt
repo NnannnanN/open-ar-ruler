@@ -291,4 +291,23 @@ class MeasurementStateTest {
         assertEquals(1, whileSearching.anchors.size)
         assertEquals(p1, whileSearching.anchors.first().position)
     }
+
+    @Test
+    fun `suspended state remains protected while tracking state is uninitialized`() {
+        val p1 = Vector3D(0.0f, 0.0f, -1.0f)
+        val suspended = MeasurementState.Idle
+            .placeAnchor(p1)
+            .onTrackingStateChanged(TrackingState.LOST)
+
+        val stillSuspended = assertInstanceOf(
+            MeasurementState.Suspended::class.java,
+            suspended.onTrackingStateChanged(TrackingState.UNINITIALIZED),
+        )
+
+        assertTrue(stillSuspended.isSuspended)
+        assertFalse(stillSuspended.canPlaceAnchor)
+        assertFalse(stillSuspended.canUndo)
+        assertFalse(stillSuspended.canClear)
+        assertEquals(1, stillSuspended.anchors.size)
+    }
 }

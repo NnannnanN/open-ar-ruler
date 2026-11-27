@@ -4,6 +4,7 @@ import com.openarruler.core.domain.Anchor
 import com.openarruler.core.domain.Distance
 import com.openarruler.core.domain.MeasurementState
 import com.openarruler.core.domain.MeasurementUnit
+import com.openarruler.core.domain.PolylineMeasurement
 import com.openarruler.core.domain.RulerSegment
 import com.openarruler.core.domain.TrackingState
 import com.openarruler.core.domain.Vector3D
@@ -22,8 +23,14 @@ data class RulerUiState(
     val previewDistance: Distance? = measurementState.previewDistanceTo(currentHitPosition),
     val displayedDistance: Distance = measurementState.totalDistanceWithPreview(currentHitPosition),
 ) {
+    val polylineMeasurement: PolylineMeasurement
+        get() = measurementState.measurement
+
     val anchors: List<Anchor>
         get() = measurementState.anchors
+
+    val hasPreservedAnchors: Boolean
+        get() = anchors.isNotEmpty()
 
     val rulerSegments: List<RulerSegment>
         get() = measurementState.segments

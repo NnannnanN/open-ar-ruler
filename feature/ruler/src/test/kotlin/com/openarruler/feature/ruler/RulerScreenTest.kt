@@ -898,4 +898,23 @@ class RulerScreenTest {
         assertEquals(Intent.ACTION_SEND, targetIntent?.action)
         assertEquals(expectedSummary, targetIntent?.getStringExtra(Intent.EXTRA_TEXT))
     }
+
+    @Test
+    fun whenTrackingLostWithNoAnchors_warningShowsRecoveryMessageWithoutPreservedAnchorClaim() {
+        val state = RulerUiState(
+            hasCameraPermission = true,
+            trackingState = TrackingState.LOST,
+            hasValidHit = false,
+            measurementState = MeasurementState.Suspended(PolylineMeasurement.EMPTY),
+        )
+
+        composeTestRule.setContent {
+            RulerMeasurementContent(uiState = state)
+        }
+
+        composeTestRule.onNodeWithTag("tracking_lost_warning").assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            "Point the camera back at a scanned detected plane to recover tracking.",
+        ).assertIsDisplayed()
+    }
 }

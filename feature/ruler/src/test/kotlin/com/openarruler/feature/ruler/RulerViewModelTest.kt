@@ -622,6 +622,30 @@ class RulerViewModelTest {
         assertFalse(viewModel.uiState.value.canShareResult)
     }
 
+    @Test
+    fun trackingLoss_blocksImmediateMutationsBeforeUiStateRecomposition() = runTest {
+        val p1 = Vector3D(0f, 0f, -1f)
+        val p2 = Vector3D(0.3f, 0.4f, -1f)
+
+        viewModel.onCameraPermissionResult(granted = true)
+        fakeArPort.emitTrackingState(TrackingState.READY)
+        placeAnchorAt(p1)
+        placeAnchorAt(p2)
+
+        // Emit LOST and invoke mutations synchronously before the combine collector runs
+        fakeArPort.emitTrackingState(TrackingState.LOST)
+        viewModel.onPlaceAnchor()
+        viewModel.onUndo()
+        viewModel.onClear()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val protected = viewModel.uiState.value
+        assertTrue(protected.measurementState is MeasurementState.Suspended)
+        assertEquals(2, protected.anchors.size)
+        assertEquals(1, protected.rulerSegments.size)
+        assertEquals("50.0 cm", protected.displayedDistanceText)
+    }
+
     private fun placeAnchorAt(position: Vector3D) {
         fakeArPort.emitHitResult(HitResult(position))
         testDispatcher.scheduler.advanceUntilIdle()
