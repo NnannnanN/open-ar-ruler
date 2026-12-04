@@ -84,6 +84,7 @@ fun RulerScreen(
     modifier: Modifier = Modifier,
     requiresCameraPermission: Boolean = true,
     projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition? = viewModel::projectToScreen,
+    cameraPreview: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
@@ -115,9 +116,15 @@ fun RulerScreen(
         checkAndSyncPermission()
     }
 
+    val surfaceColor = if (uiState.hasCameraPermission && cameraPreview != null) {
+        Color.Transparent
+    } else {
+        Color(0xFF121212)
+    }
+
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = Color(0xFF121212),
+        color = surfaceColor,
     ) {
         if (!uiState.hasCameraPermission) {
             CameraPermissionContent(
@@ -136,6 +143,7 @@ fun RulerScreen(
                 onToggleMeasurementUnit = viewModel::onToggleMeasurementUnit,
                 onOpenLanguageSettings = openLanguageSettings,
                 projectToScreen = projectToScreen,
+                cameraPreview = cameraPreview,
             )
         }
     }
@@ -208,6 +216,7 @@ fun RulerMeasurementContent(
     onToggleMeasurementUnit: () -> Unit = {},
     onOpenLanguageSettings: () -> Unit = {},
     projectToScreen: (Vector3D, ViewportSize) -> ScreenPosition? = { _, _ -> null },
+    cameraPreview: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -251,6 +260,9 @@ fun RulerMeasurementContent(
     }
 
     Box(modifier = modifier.fillMaxSize().testTag("ruler_measurement_content")) {
+        // Live rear-camera AR preview rendered beneath overlays and HUD
+        cameraPreview?.invoke()
+
         // Confirmed Ruler Segments, Preview Segment, and distance labels
         MeasurementOverlay(
             uiState = uiState,

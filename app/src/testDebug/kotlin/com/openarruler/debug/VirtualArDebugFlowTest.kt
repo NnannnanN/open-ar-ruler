@@ -198,6 +198,31 @@ class VirtualArDebugFlowTest {
         )
     }
 
+    @Test
+    @Config(qualifiers = "en")
+    fun physicalCameraMode_mountsArCameraPreviewAfterPermissionGranted_andHidesInVirtualMode() {
+        val (_, viewModel) = mountDebugHost()
+
+        // Before camera permission is granted, neither measurement controls nor camera preview appear
+        composeTestRule.onNodeWithTag("camera_permission_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ar_camera_preview").assertDoesNotExist()
+
+        // Grant camera permission -> live AR camera preview is mounted behind measurement UI
+        composeTestRule.runOnUiThread {
+            viewModel.onCameraPermissionResult(true)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("ruler_measurement_content").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ar_camera_preview").assertIsDisplayed()
+
+        // Switching to Virtual AR Driver unmounts physical camera preview
+        composeTestRule.onNodeWithTag("debug_drawer_toggle").performClick()
+        composeTestRule.onNodeWithTag("debug_toggle_virtual_driver").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("ar_camera_preview").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("ruler_measurement_content").assertIsDisplayed()
+    }
+
     private fun parseStringKeys(file: File): Set<String> {
         assertTrue("Expected resource file at ${file.path}", file.exists())
         val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)

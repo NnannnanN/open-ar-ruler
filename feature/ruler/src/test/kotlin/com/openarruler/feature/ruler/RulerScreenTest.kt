@@ -3,14 +3,18 @@ package com.openarruler.feature.ruler
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -949,5 +953,33 @@ class RulerScreenTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("camera_permission_screen").assertIsDisplayed()
+    }
+
+    @Test
+    fun rulerScreen_rendersCameraPreviewOnlyWhenCameraPermissionIsGranted() {
+        val fakeArPort = FakeArSessionPort()
+        val viewModel = RulerViewModel(fakeArPort)
+
+        composeTestRule.setContent {
+            RulerScreen(
+                viewModel = viewModel,
+                cameraPreview = {
+                    Box(modifier = Modifier.fillMaxSize().testTag("test_camera_preview"))
+                },
+            )
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("camera_permission_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("test_camera_preview").assertDoesNotExist()
+
+        composeTestRule.runOnUiThread {
+            viewModel.onCameraPermissionResult(true)
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("test_camera_preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("ruler_measurement_content").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("button_place_anchor").assertIsDisplayed()
     }
 }

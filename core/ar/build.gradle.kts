@@ -39,7 +39,7 @@ androidComponents {
 dependencies {
     api(project(":core:domain"))
     implementation(libs.kotlinx.coroutines.core)
-    compileOnly(libs.arcore)
+    implementation(libs.arcore)
 
     testImplementation(libs.junit4)
     testImplementation(libs.kotlinx.coroutines.test)

@@ -25,10 +25,11 @@ import com.openarruler.feature.ruler.ui.RulerScreen
  * and attaches the on-screen [VirtualArDebugOverlay].
  * Replaced by the release-only implementation in `src/release` for production builds.
  */
-internal class ArRulerHost(applicationContext: Context) {
+internal class ArRulerHost(context: Context) {
+    private val arCoreSessionAdapter = ArCoreSessionAdapter(context)
     val virtualArDriver: VirtualArSessionDriver = VirtualArSessionDriver()
     val switchableArSessionPort: SwitchableArSessionPort = SwitchableArSessionPort(
-        productionPort = ArCoreSessionAdapter(applicationContext),
+        productionPort = arCoreSessionAdapter,
         virtualDriver = virtualArDriver,
     )
     val arSessionPort: ArSessionPort = switchableArSessionPort
@@ -49,14 +50,21 @@ internal class ArRulerHost(applicationContext: Context) {
 
     @Composable
     fun Content(viewModel: RulerViewModel) {
+        val uiState by viewModel.uiState.collectAsState()
         val isVirtualDriverEnabled by switchableArSessionPort.isVirtualDriverEnabled.collectAsState()
         val driverState by virtualArDriver.driverState.collectAsState()
+        val arFrameTimestamp = if (!isVirtualDriverEnabled && uiState.anchors.isNotEmpty()) {
+            arCoreSessionAdapter.frameTimestamp.collectAsState().value
+        } else {
+            0L
+        }
 
-        // Re-key projector on virtual camera pose so confirmed segments update even when currentHitResult is null
+        // Re-key projector on camera pose or ARCore frame updates so confirmed segments follow camera motion
         val projector: (Vector3D, ViewportSize) -> ScreenPosition? = remember(
             viewModel,
             isVirtualDriverEnabled,
             driverState.cameraPose,
+            arFrameTimestamp,
         ) {
             { position, viewport -> viewModel.projectToScreen(position, viewport) }
         }
@@ -65,12 +73,18 @@ internal class ArRulerHost(applicationContext: Context) {
         ) {
             { start, end, viewport -> virtualArDriver.projectSegmentToScreen(start, end, viewport) }
         }
+        val cameraPreview: (@Composable () -> Unit)? = if (isVirtualDriverEnabled) {
+            null
+        } else {
+            { ArCoreCameraPreview(sessionAdapter = arCoreSessionAdapter) }
+        }
 
         Box(modifier = Modifier.fillMaxSize()) {
             RulerScreen(
                 viewModel = viewModel,
                 requiresCameraPermission = !isVirtualDriverEnabled,
                 projectToScreen = projector,
+                cameraPreview = cameraPreview,
             )
             VirtualArDebugOverlay(
                 isVirtualDriverEnabled = isVirtualDriverEnabled,

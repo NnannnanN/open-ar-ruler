@@ -13,13 +13,14 @@ import com.openarruler.feature.ruler.SharedPreferencesMeasurementUnitRepository
  */
 class MainActivity : ComponentActivity() {
 
+    private lateinit var host: ArRulerHost
     private lateinit var viewModel: RulerViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // Manual Dependency Injection per ADR-0004; build-variant host isolates debug driver from release
-        val host = ArRulerHost(applicationContext)
+        host = ArRulerHost(this)
         val unitRepository = SharedPreferencesMeasurementUnitRepository(applicationContext)
         val defaultCountryCode = DeviceLocaleResolver.resolveDeviceCountryCode()
         viewModel = RulerViewModel(
@@ -45,5 +46,12 @@ class MainActivity : ComponentActivity() {
         if (::viewModel.isInitialized) {
             viewModel.onPause()
         }
+    }
+
+    override fun onDestroy() {
+        if (::host.isInitialized) {
+            host.arSessionPort.destroy()
+        }
+        super.onDestroy()
     }
 }
